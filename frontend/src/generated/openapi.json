@@ -589,6 +589,21 @@
       },
       "TallZoneConfig": {
         "properties": {
+          "doorCount": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doorcount"
+          },
           "drawerCount": {
             "anyOf": [
               {
@@ -600,13 +615,44 @@
             ],
             "title": "Drawercount"
           },
+          "heightCm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heightcm"
+          },
           "heightPct": {
-            "title": "Heightpct",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heightpct"
           },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "shelfCount": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shelfcount"
           },
           "type": {
             "enum": [
@@ -623,8 +669,7 @@
         },
         "required": [
           "id",
-          "type",
-          "heightPct"
+          "type"
         ],
         "title": "TallZoneConfig",
         "type": "object"

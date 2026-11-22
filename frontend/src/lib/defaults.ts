@@ -131,11 +131,17 @@ export const equalSplit = (count: number): number[] => {
   return pcts;
 };
 
-export const makeZone = (type: TallZoneType, heightPct: number): TallZoneConfig => ({
+/** A tall-cabinet zone `heightCm` high (#17: see lib/tower.ts). */
+export const makeZone = (
+  type: TallZoneType,
+  heightCm: number,
+  extra: Partial<TallZoneConfig> = {},
+): TallZoneConfig => ({
   id: uid(),
   type,
-  heightPct,
+  heightCm,
   ...(type === 'drawers' ? { drawerCount: 3 } : {}),
+  ...extra,
 });
 
 export function createItem(category: ElementCategory): KitchenItem {
@@ -156,7 +162,8 @@ export function createItem(category: ElementCategory): KitchenItem {
     drawerSplitPcts: equalSplit(3),
   };
   if (category === 'tall_cabinet') {
-    item.tallZones = [makeZone('drawers', 40), makeZone('oven', 28), makeZone('door', 32)];
+    // Oven + drawers (#17): the oven's bottom at 85 cm, a cupboard above it (box 205 cm on a 10 cm plinth).
+    item.tallZones = [makeZone('drawers', 75), makeZone('oven', 60), makeZone('door', 70)];
   }
   if (category === 'sink') {
     item.sinkBowls = 1;

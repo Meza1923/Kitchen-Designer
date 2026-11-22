@@ -37,8 +37,11 @@ FridgeType = Literal["side_by_side", "french_door", "top_bottom"]
 class TallZoneConfig(BaseModel):
     id: str
     type: TallZoneType
-    heightPct: float
+    heightCm: Optional[float] = None  # zone height in cm (#17); the zones of a tower add up to its box
+    heightPct: Optional[float] = None  # before #17: share of the box in %; converted to heightCm on load
     drawerCount: Optional[int] = None
+    doorCount: Optional[Literal[1, 2]] = None  # door zones; missing means 1
+    shelfCount: Optional[int] = Field(default=None, ge=0, le=5)  # door and open zones; missing means none
 
 
 class KitchenItem(BaseModel):

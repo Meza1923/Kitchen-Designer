@@ -11,6 +11,7 @@ import {
   isOpening,
   isWallMounted,
 } from './geometry';
+import { zoneHeights } from './tower';
 import {
   countertopRects,
   islandRect,
@@ -267,10 +268,11 @@ function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: 
       return doors(item.doorCount, item.category === 'upper_cabinet' ? 'bottom' : 'top');
     case 'tall_cabinet': {
       const zones = item.tallZones ?? [];
-      const total = zones.reduce((s, z) => s + z.heightPct, 0) || 1;
+      const heights = zoneHeights(item);
+      const total = heights.reduce((s, h) => s + h, 0) || 1;
       let bottom = y0;
-      return zones.flatMap((z) => {
-        const h = ((y1 - y0) * z.heightPct) / total;
+      return zones.flatMap((z, k) => {
+        const h = ((y1 - y0) * heights[k]) / total;
         const ya = bottom;
         const yb = bottom + h;
         bottom = yb;
@@ -278,7 +280,7 @@ function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: 
           case 'drawers':
             return drawers(Array(Math.max(1, z.drawerCount ?? 3)).fill(1), ya, yb);
           case 'door':
-            return doors(1, 'middle', ya, yb, item.doorHinge ?? 'left');
+            return doors(z.doorCount ?? 1, 'middle', ya, yb, item.doorHinge ?? 'left');
           case 'oven':
           case 'microwave':
           case 'coffee':

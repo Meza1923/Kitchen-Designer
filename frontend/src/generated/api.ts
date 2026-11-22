@@ -244,12 +244,18 @@ export interface components {
         };
         /** TallZoneConfig */
         TallZoneConfig: {
+            /** Doorcount */
+            doorCount?: (1 | 2) | null;
             /** Drawercount */
             drawerCount?: number | null;
+            /** Heightcm */
+            heightCm?: number | null;
             /** Heightpct */
-            heightPct: number;
+            heightPct?: number | null;
             /** Id */
             id: string;
+            /** Shelfcount */
+            shelfCount?: number | null;
             /**
              * Type
              * @enum {string}

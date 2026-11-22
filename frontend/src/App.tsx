@@ -36,6 +36,7 @@ import { api } from './lib/api';
 import { migrateProjectData } from './lib/migrate';
 import { islandOf, islandDrawing, roomChangeWarnings, STOOL_SEAT_CM, syncIslandSides, syncRoom } from './lib/plan';
 import { addPartition, deletePartition, setPartition } from './lib/partition';
+import { fitTower } from './lib/tower';
 import { applyIslandLayout, ensureIslandSide } from './lib/island';
 import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
@@ -170,6 +171,9 @@ export default function App() {
   const lang = useLang(); // re-render everything when the language changes
   const [project, setProject] = useState<ProjectState>(freshProject);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The picked zone of a tall cabinet (#17); it only counts while that cabinet is the selected element.
+  const [pickedZone, setPickedZone] = useState<{ itemId: string; zoneId: string } | null>(null);
+  const zoneId = pickedZone && pickedZone.itemId === selectedId ? pickedZone.zoneId : null;
   const [showLoad, setShowLoad] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -258,7 +262,7 @@ export default function App() {
           ...d,
           walls: d.walls.map((w) =>
             w.items.some((i) => i.id === id)
-              ? normalizeWall({ ...w, items: w.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) })
+              ? normalizeWall({ ...w, items: w.items.map((i) => (i.id === id ? fitTower({ ...i, ...patch }) : i)) })
               : w,
           ),
         }),
@@ -789,6 +793,9 @@ export default function App() {
                 onSelect={setSelectedId}
                 onMoveItem={(id, pos) => updateItem(id, pos)}
                 violations={violations}
+                zoneId={zoneId}
+                onZone={(itemId, id) => setPickedZone(id ? { itemId, zoneId: id } : null)}
+                onUpdateItem={updateItem}
               />
             </div>
           )}
@@ -817,6 +824,8 @@ export default function App() {
               problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
               onSilence={(v) => silenceProblem(v, true)}
               onFix={applyFix}
+              zoneId={zoneId}
+              onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
             />
           ) : (
             <>

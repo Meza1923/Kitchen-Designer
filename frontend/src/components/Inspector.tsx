@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Copy, Lock, Plus, Trash2, Unlock, X } from 'lucide-react';
 import type { FridgeType, KitchenItem, Room, TallZoneConfig, TallZoneType, WallRun } from '../types';
 import { wallDirection } from '../lib/outline';
@@ -33,6 +33,18 @@ import {
 } from '../lib/geometry';
 import { directionName, runName, t, t as tr } from '../lib/i18n';
 import { STOOL_SEAT_CM } from '../lib/plan';
+import {
+  APPLIANCE_ZONE_CM,
+  fitZones,
+  isFixedZone,
+  MIN_ZONE_CM,
+  retypeZone,
+  setZoneHeight,
+  TOWER_PRESET_LABELS,
+  towerPreset,
+  zoneHeights,
+  type TowerPreset,
+} from '../lib/tower';
 
 export function NumField({
   value,
@@ -234,11 +246,33 @@ function DrawerConfig({ item, onChange }: { item: KitchenItem; onChange: (p: Par
   );
 }
 
-function TallZones({ item, onChange }: { item: KitchenItem; onChange: (p: Partial<KitchenItem>) => void }) {
+function TallZones({
+  item,
+  onChange,
+  zoneId,
+  onZone,
+}: {
+  item: KitchenItem;
+  onChange: (p: Partial<KitchenItem>) => void;
+  /** The zone picked in the drawing (or here), highlighted. */
+  zoneId?: string | null;
+  onZone?: (id: string) => void;
+}) {
   const zones = item.tallZones ?? [];
-  const usable = boxHeight(item);
-  const set = (next: TallZoneConfig[]) => onChange({ tallZones: next });
-  const patch = (id: string, p: Partial<TallZoneConfig>) => set(zones.map((z) => (z.id === id ? { ...z, ...p } : z)));
+  const box = boxHeight(item);
+  const heights = zoneHeights(item);
+  const [error, setError] = useState<string | null>(null);
+  const cards = useRef(new Map<string, HTMLDivElement>());
+  useEffect(() => {
+    if (zoneId) cards.current.get(zoneId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [zoneId]);
+  const set = (next: TallZoneConfig[] | string) => {
+    if (typeof next === 'string') return setError(next);
+    setError(null);
+    onChange({ tallZones: next });
+  };
+  const fit = (next: TallZoneConfig[]) => set(fitZones(next, box));
+  const patch = (id: string, p: Partial<TallZoneConfig>) => fit(zones.map((z) => (z.id === id ? { ...z, ...p } : z)));
   const move = (idx: number, dir: 1 | -1) => {
     const next = [...zones];
     const j = idx + dir;
@@ -254,87 +288,135 @@ function TallZones({ item, onChange }: { item: KitchenItem; onChange: (p: Partia
         : zones.length === 3
           ? t('Middle')
           : t('Zone {n}', { n: idx + 1 });
+  const flexCount = zones.filter((z) => !isFixedZone(z)).length;
 
   // Listed top to bottom to match the drawing; the array is stored bottom to top.
   const ordered = zones.map((z, idx) => ({ z, idx })).reverse();
   return (
     <>
-      {ordered.map(({ z, idx }) => (
-        <div key={z.id} className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-600">{zoneName(idx)} zone</span>
-            <div className="flex gap-0.5 text-slate-500">
-              <button title={t('Move up')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, 1)}>
-                <ArrowUp size={13} />
-              </button>
-              <button title={t('Move down')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, -1)}>
-                <ArrowDown size={13} />
-              </button>
-              <button
-                title={t('Remove zone')}
-                className="rounded p-0.5 hover:bg-red-100 hover:text-red-600 disabled:opacity-30"
-                disabled={zones.length <= 1}
-                onClick={() => set(zones.filter((x) => x.id !== z.id))}
-              >
-                <X size={13} />
-              </button>
-            </div>
-          </div>
-          <select
-            className="field"
-            value={z.type}
-            onChange={(e) => {
-              const type = e.target.value as TallZoneType;
-              patch(z.id, { type, drawerCount: type === 'drawers' ? (z.drawerCount ?? 3) : undefined });
-            }}
-          >
-            {(Object.keys(TALL_ZONE_LABELS) as TallZoneType[]).map((t) => (
-              <option key={t} value={t}>
-                {tr(TALL_ZONE_LABELS[t])}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-1.5">
-            <NumField
-              className="flex-1"
-              value={z.heightPct}
-              suffix="%"
-              min={1}
-              max={100}
-              step={0.5}
-              onChange={(v) => patch(z.id, { heightPct: v })}
-            />
-            <NumField
-              className="flex-1"
-              value={(z.heightPct / 100) * usable}
-              min={1}
-              max={usable}
-              step={0.5}
-              onChange={(v) => patch(z.id, { heightPct: round1((v / usable) * 100) })}
-            />
-          </div>
-          {z.type === 'drawers' && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">{t('Drawers')}</span>
-              <Chips
-                options={[1, 2, 3, 4, 5]}
-                value={z.drawerCount ?? 3}
-                onChange={(n) => patch(z.id, { drawerCount: n })}
-              />
-            </div>
-          )}
+      <Field label="Ready-made towers">
+        <div className="flex flex-wrap gap-1">
+          {(Object.keys(TOWER_PRESET_LABELS) as TowerPreset[]).map((p) => (
+            <button key={p} className="chip" onClick={() => set(towerPreset(item, p))}>
+              {t(TOWER_PRESET_LABELS[p])}
+            </button>
+          ))}
         </div>
-      ))}
-      <button className="btn w-full justify-center" onClick={() => set([...zones, makeZone('door', 20)])}>
+      </Field>
+      {ordered.map(({ z, idx }) => {
+        const sizes = APPLIANCE_ZONE_CM[z.type];
+        const focused = z.id === zoneId;
+        return (
+          <div
+            key={z.id}
+            ref={(el) => {
+              if (el) cards.current.set(z.id, el);
+              else cards.current.delete(z.id);
+            }}
+            onClick={() => onZone?.(z.id)}
+            className={`space-y-1.5 rounded border p-2 ${focused ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' : 'border-slate-200 bg-slate-50'}`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-600">
+                {t('{zone} zone', { zone: zoneName(idx) })}
+                <span className="ml-1.5 font-mono font-normal text-slate-500">{fmt(heights[idx])} cm</span>
+              </span>
+              <div className="flex gap-0.5 text-slate-500">
+                <button title={t('Move up')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, 1)}>
+                  <ArrowUp size={13} />
+                </button>
+                <button
+                  title={t('Move down')}
+                  className="rounded p-0.5 hover:bg-slate-200"
+                  onClick={() => move(idx, -1)}
+                >
+                  <ArrowDown size={13} />
+                </button>
+                <button
+                  title={t('Remove zone')}
+                  className="rounded p-0.5 hover:bg-red-100 hover:text-red-600 disabled:opacity-30"
+                  disabled={zones.length <= 1}
+                  onClick={() => fit(zones.filter((x) => x.id !== z.id))}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+            <select
+              className="field"
+              value={z.type}
+              onChange={(e) =>
+                fit(zones.map((x) => (x.id === z.id ? retypeZone(x, e.target.value as TallZoneType) : x)))
+              }
+            >
+              {(Object.keys(TALL_ZONE_LABELS) as TallZoneType[]).map((type) => (
+                <option key={type} value={type}>
+                  {tr(TALL_ZONE_LABELS[type])}
+                </option>
+              ))}
+            </select>
+            {sizes ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Opening')}</span>
+                <Chips
+                  options={sizes}
+                  value={sizes.find((h) => Math.abs(h - z.heightCm) < 0.05) ?? null}
+                  onChange={(h) => patch(z.id, { heightCm: h })}
+                  render={(h) => `${h} cm`}
+                />
+              </div>
+            ) : flexCount > 1 ? (
+              <NumField
+                value={heights[idx]}
+                min={MIN_ZONE_CM}
+                max={box}
+                step={0.5}
+                commitOnBlur
+                onChange={(v) => set(setZoneHeight(zones, z.id, v, box))}
+              />
+            ) : (
+              <p className="text-[11px] text-slate-500">{t('Fills the rest of the tower.')}</p>
+            )}
+            {z.type === 'drawers' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Drawers')}</span>
+                <Chips
+                  options={[1, 2, 3, 4, 5]}
+                  value={z.drawerCount ?? 3}
+                  onChange={(n) => patch(z.id, { drawerCount: n })}
+                />
+              </div>
+            )}
+            {z.type === 'door' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Doors')}</span>
+                <Chips
+                  options={[1, 2] as (1 | 2)[]}
+                  value={z.doorCount ?? 1}
+                  onChange={(n) => patch(z.id, { doorCount: n })}
+                />
+              </div>
+            )}
+            {(z.type === 'door' || z.type === 'open') && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Shelves')}</span>
+                <Chips
+                  options={[0, 1, 2, 3, 4, 5]}
+                  value={z.shelfCount ?? 0}
+                  onChange={(n) => patch(z.id, { shelfCount: n })}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <button className="btn w-full justify-center" onClick={() => fit([...zones, makeZone('door', 30)])}>
         <Plus size={14} /> {t('Add zone on top')}
       </button>
-      <SumBadge
-        total={sum(zones.map((z) => z.heightPct))}
-        onNormalize={() => {
-          const n = normalizePcts(zones.map((z) => z.heightPct));
-          set(zones.map((z, i) => ({ ...z, heightPct: n[i] })));
-        }}
-      />
+      {error && <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
+      <p className="text-[11px] text-slate-400">
+        {t('Appliances keep their real size. Drag the lines between zones in the drawing to resize them.')}
+      </p>
     </>
   );
 }
@@ -353,6 +435,9 @@ interface Props {
   onFix: (v: Violation) => void;
   /** Silence one of the element's warnings (#16). */
   onSilence?: (v: Violation) => void;
+  /** Tall cabinet (#17): the zone picked in the drawing, and picking one here. */
+  zoneId?: string | null;
+  onZone?: (id: string) => void;
 }
 
 export function Inspector({
@@ -367,6 +452,8 @@ export function Inspector({
   problems,
   onFix,
   onSilence,
+  zoneId,
+  onZone,
 }: Props) {
   const [yUnlocked, setYUnlocked] = useState(false);
   useEffect(() => setYUnlocked(false), [item.id]);
@@ -594,9 +681,9 @@ export function Inspector({
       )}
 
       {item.category === 'tall_cabinet' && (
-        <Section title={`Tower Zones (box ${fmt(boxHeight(item))} cm)`}>
-          <TallZones item={item} onChange={onChange} />
-          {item.tallZones?.some((z) => z.type === 'door') && (
+        <Section title={t('Tower zones (box {cm} cm)', { cm: fmt(boxHeight(item)) })}>
+          <TallZones item={item} onChange={onChange} zoneId={zoneId} onZone={onZone} />
+          {item.tallZones?.some((z) => z.type === 'door' && z.doorCount !== 2) && (
             <Field label="Door hinge side">
               <Chips
                 options={['left', 'right'] as ('left' | 'right')[]}

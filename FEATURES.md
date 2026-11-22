@@ -24,6 +24,7 @@ Suggested build order: 1 → 2 → 3 (small and independent)Gemini review: feat/
 | 14 | Island designer: a full-screen editor with four views | Large | Replaced by #15 |
 | 15 | Islands edited in the plan, countertop first, with aisle distances | Large | Done |
 | 16 | Warning review: aisle 100 cm, fridge gaps, dishwasher by a corner, silence button | Medium | Done |
+| 17 | Tall tower cabinet: real appliance sizes, zones in cm, ready-made towers, editing in the drawing | Medium–Large | Done |
 
 ## Details
 
@@ -392,6 +393,30 @@ Each phase gets its own handoff for review.
 
 **Result on "inside kitchen":** from 5 errors and 5 warnings to 0 errors and 4 warnings (dishwasher by the corner ×2, fridge landing space, work triangle), all of which can be silenced.
 
+### 17. Tall tower cabinet
+
+**What (owner, 2026-11-22):** the tall tower cabinet is inconvenient to design. Owner's pain points: appliance sizes are wrong, zone heights are percentages balanced by hand, and nothing can be edited in the drawing. Direction chosen: all four parts below.
+
+**Today:** zones stacked bottom to top, each a percentage of the box; edited only in the Inspector; the oven is 28% of the box (about 57 cm), and it stretches with the tower.
+
+**Plan:**
+- **Zones in cm.** Each zone stores its height in cm (`heightCm`; old `heightPct` is converted on load). The zones always add up to the box: changing one zone, the tower's height or its plinth re-shares the space.
+- **Appliances have real, fixed sizes:** oven 60 (compact 45), microwave 38 or 45, coffee machine 45. They keep their size; doors, drawers and open shelves share what is left.
+- **Ready-made towers:** Oven + drawers (the new default), Oven + microwave, Oven + coffee machine, Pantry. The oven's bottom ends up at about 85 cm from the floor.
+- **Editing in the elevation:** click a zone to select it (highlighted, and its card in the Inspector); drag the line between two zones to resize them (appliances keep their size and move along). Zone heights are shown in cm on the selected tower.
+- **Doors:** a door zone can have 1 or 2 doors and 0–5 shelves; an open zone 0–5 shelves. The tower keeps one hinge side for its single doors.
+
+**Not included:** an integrated (built-in) fridge zone; it would also have to count as the fridge in the fridge rules (work triangle, landing space).
+
+**Handoff: `feat/17-tall-tower` (2026-11-22)**
+- **Model:** `TallZoneConfig.heightCm` (new), `doorCount`, `shelfCount`; `heightPct` kept as optional legacy and converted on load (`lib/migrate.ts` → `cmZones`). Backend schema and generated types updated.
+- **Logic:** `lib/tower.ts`: `fitZones` (appliances fixed, flexible zones share the rest, minimum 10 cm, refuses with a sentence when appliances don't fit), `fitTower` (applied in `App.updateItem`, so a new height or plinth refits), `moveDivider` / `canMoveDivider`, `setZoneHeight`, `retypeZone`, `towerPreset`, `zoneHeights` (used by the elevation, 3D and export), `zoneAt`.
+- **Inspector:** "Ready-made towers" chips; one card per zone (top first) with its height in cm, the type, opening-size chips for appliances or a cm field for doors/drawers/shelves, drawers / doors (1–2) / shelves (0–5). No more % fields or "Normalize". The hinge field shows only when a tower has a single-door zone.
+- **Elevation:** click a zone of a tower to pick it (highlighted in the drawing and its card in the Inspector); on the selected tower the zone heights are shown in cm and the lines between zones can be dragged (1 cm steps, Shift = 0.5 cm). A line with only appliances on one side doesn't show a grip.
+- **Rules:** a 2-door zone has no hinge against a side wall (R2) and opens half the width.
+- **Checked:** 9 new tests (`lib/tower.test.ts`): fitting, refusing, presets, dragging, old % projects. Rendered three towers (default with a picked zone, oven + microwave, 90 cm pantry) to PNG. All checks pass. Not checked by hand in the running app (no browser tool in this session): dragging the grips and picking zones by clicking.
+- **Limits:** no integrated-fridge zone; shelves aren't drawn in 3D.
+
 ### 11. Dishwasher: integrated or visible
 
 **What (owner, 2026-11-07):** the dishwasher has two options, integrated or not.
@@ -571,3 +596,6 @@ The owner asked for all open features on one branch (2026-11-07): **#9 islands, 
 - 2026-11-21: `feat/9-islands` merged into `main` (owner approved): #5 phases C + D, #6 phase 2, #8, #9, #11–#13 and #15 Done; #14 was replaced by #15.
 - 2026-11-22: #16 (owner): warning review on "inside kitchen"; built on `feat/16-warnings` without Gemini review.
 - 2026-11-22: #16 merged into `main` (owner approved, no Gemini review).
+- 2026-11-22: #17 added (tall tower cabinet redesign; owner chose all four parts). In progress on `feat/17-tall-tower`.
+- 2026-11-22: #17 built on `feat/17-tall-tower`; in review.
+- 2026-11-22: #17 Done (merged to `main` without Gemini review, owner).

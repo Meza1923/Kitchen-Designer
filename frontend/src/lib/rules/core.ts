@@ -211,7 +211,7 @@ export function hingeEdges(i: KitchenItem): End[] {
       ...(doors.some((d) => d.hinge === 'right' && d.fx1 === 1) ? (['end'] as const) : []),
     ];
   }
-  if (i.category === 'tall_cabinet' && (i.tallZones ?? []).some((z) => z.type === 'door')) {
+  if (i.category === 'tall_cabinet' && (i.tallZones ?? []).some((z) => z.type === 'door' && z.doorCount !== 2)) {
     return [(i.doorHinge ?? 'left') === 'left' ? 'start' : 'end'];
   }
   return [];
@@ -227,7 +227,7 @@ export function openReach(i: KitchenItem): number {
       return Math.max(
         0,
         ...(i.tallZones ?? []).map((z) =>
-          z.type === 'door' ? i.width : z.type === 'drawers' ? drawer : z.type === 'oven' ? 50 : 0,
+          z.type === 'door' ? i.width / (z.doorCount ?? 1) : z.type === 'drawers' ? drawer : z.type === 'oven' ? 50 : 0,
         ),
       );
     case 'fridge':

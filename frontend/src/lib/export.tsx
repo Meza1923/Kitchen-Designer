@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } fro
 import { computeCountertops, computeSocketIssues, fmt, isElectrical, isJoint } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
+import { zoneHeights } from './tower';
 import { cornerGhosts, projectProblems, runViolations, type Violation } from './rules';
 import { wallDirection } from './outline';
 import { directionName, getLang, runName, t } from './i18n';
@@ -59,12 +60,13 @@ export function describeItem(item: KitchenItem): string {
   }
   if (item.category === 'tall_cabinet' && item.tallZones) {
     parts.push(
-      [...item.tallZones]
+      item.tallZones
+        .map((z, k) => {
+          const extra =
+            z.type === 'drawers' ? ` ×${z.drawerCount ?? 3}` : z.type === 'door' && z.doorCount === 2 ? ` ×2` : '';
+          return `${t(TALL_ZONE_LABELS[z.type])}${extra} ${fmt(zoneHeights(item)[k])}`;
+        })
         .reverse()
-        .map(
-          (z) =>
-            `${t(TALL_ZONE_LABELS[z.type])}${z.type === 'drawers' ? ` ×${z.drawerCount ?? 3}` : ''} ${fmt(z.heightPct)}%`,
-        )
         .join(' / '),
     );
   }

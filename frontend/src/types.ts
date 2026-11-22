@@ -36,8 +36,13 @@ export type FridgeType = 'side_by_side' | 'french_door' | 'top_bottom';
 export interface TallZoneConfig {
   id: string;
   type: TallZoneType;
-  heightPct: number; // Sum of zones must equal 100%
+  /** Height in cm (#17). A tower's zones add up to its box; appliances keep a real size, the others share the rest. */
+  heightCm: number;
+  /** Before #17: share of the box in %. Converted to `heightCm` on load. */
+  heightPct?: number;
   drawerCount?: number; // Used if type === 'drawers'
+  doorCount?: 1 | 2; // Door zones; missing means 1
+  shelfCount?: number; // Door and open zones (0–5); missing means none
 }
 
 export interface KitchenItem {

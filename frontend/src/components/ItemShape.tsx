@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { KitchenItem, TallZoneConfig } from '../types';
 import { boxHeight, fmt, fridgeDoors, layerOf, toScreenY } from '../lib/geometry';
+import { zoneHeights } from '../lib/tower';
 import { t } from '../lib/i18n';
 
 export const INK = '#1e293b';
@@ -364,8 +365,25 @@ function CounterAppliance({ b, coffee }: { b: Box; coffee: boolean }) {
 function TallZone({ zone, b, scale, hinge }: { zone: TallZoneConfig; b: Box; scale: number; hinge: 'left' | 'right' }) {
   const cx = b.x + b.w / 2;
   switch (zone.type) {
-    case 'door':
-      return <Door b={b} hinge={hinge} handleAt="middle" />;
+    case 'door': {
+      const shelves = <Shelves b={b} count={zone.shelfCount ?? 0} hidden />;
+      if (zone.doorCount === 2) {
+        const half = (b.w - REVEAL) / 2;
+        return (
+          <g>
+            <Door b={{ ...b, w: half }} hinge="left" handleAt="middle" />
+            <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt="middle" />
+            {shelves}
+          </g>
+        );
+      }
+      return (
+        <g>
+          <Door b={b} hinge={hinge} handleAt="middle" />
+          {shelves}
+        </g>
+      );
+    }
     case 'drawers':
       return <Drawers b={b} pcts={Array(Math.max(1, zone.drawerCount ?? 3)).fill(1)} scale={scale} />;
     case 'oven': {
@@ -424,11 +442,8 @@ function TallZone({ zone, b, scale, hinge }: { zone: TallZoneConfig; b: Box; sca
     case 'open':
       return (
         <g>
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#f8fafc" stroke={THIN} strokeWidth={1} />
-          <line x1={b.x} y1={b.y + b.h / 2} x2={b.x + b.w} y2={b.y + b.h / 2} {...HIDDEN} />
-          <Txt x={cx} y={b.y + b.h / 4} size={8}>
-            OPEN
-          </Txt>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#e2e8f0" stroke={THIN} strokeWidth={1} />
+          <Shelves b={b} count={zone.shelfCount ?? 0} hidden={false} />
         </g>
       );
   }
@@ -454,14 +469,15 @@ export function ItemShape({ item, ctx }: { item: KitchenItem; ctx: ShapeContext 
     case 'tall_cabinet': {
       const { outer, fronts, plinth } = frontsBox(item, ctx);
       const zones = item.tallZones ?? [];
-      const total = zones.reduce((s, z) => s + z.heightPct, 0) || 1;
+      const heights = zoneHeights(item);
+      const box = heights.reduce((s, h) => s + h, 0) || 1;
       let bottom = fronts.y + fronts.h;
       return (
         <g>
           <rect x={outer.x} y={outer.y} width={outer.w} height={outer.h - plinth} {...OUTLINE} />
           <Plinth x={outer.x} w={outer.w} bottom={outer.y + outer.h} h={plinth} />
-          {zones.map((z) => {
-            const h = (z.heightPct / total) * fronts.h;
+          {zones.map((z, k) => {
+            const h = (heights[k] / box) * fronts.h;
             bottom -= h;
             const b = { x: fronts.x, y: bottom + REVEAL / 2, w: fronts.w, h: h - REVEAL };
             return <TallZone key={z.id} zone={z} b={b} scale={S} hinge={item.doorHinge ?? 'left'} />;

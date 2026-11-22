@@ -41,6 +41,8 @@ export const HE: Record<string, string> = {
   'An island is a countertop with cabinets under it and, where it sticks out, room for chairs.':
     'אי הוא משטח עם ארונות מתחתיו, ובמקום שבו הוא בולט — מקום לכיסאות.',
   Appliances: 'מכשירים',
+  'Appliances keep their real size. Drag the lines between zones in the drawing to resize them.':
+    'מכשירים שומרים על הגודל האמיתי שלהם. גררו את הקווים בין האזורים בשרטוט כדי לשנות את גובהם.',
   'Apply the change anyway? (Undo brings it back.)': 'להחיל את השינוי בכל זאת? (ביטול פעולה מחזיר אותו.)',
   B: 'B',
   'BLOCKS WINDOW': 'חוסם חלון',
@@ -169,6 +171,7 @@ export const HE: Record<string, string> = {
   'FRONTS COLLIDE': 'חזיתות מתנגשות',
   'File does not contain a valid kitchen project (missing walls).': 'הקובץ אינו פרויקט מטבח תקין (חסרים קירות).',
   Filler: 'מילוי',
+  'Fills the rest of the tower.': 'ממלא את שאר הארון.',
   'Fit to screen': 'התאמה למסך',
   'Floor Plan': 'תוכנית קומה',
   'French door': 'דלתות צרפתיות',
@@ -269,16 +272,21 @@ export const HE: Record<string, string> = {
   'Open Wall Shelf': 'מדף קיר פתוח',
   'Open fronts of {item} and {item2} collide: they need {reach} cm, the aisle is {gap} cm.':
     'החזיתות הפתוחות של {item} ושל {item2} מתנגשות: הן צריכות {reach} ס"מ, והמעבר הוא {gap} ס"מ.',
+  Opening: 'פתח',
   Openings: 'פתחים',
   Opens: 'נפתחת',
   'Other properties are edited in the Plan or Elevation view.': 'שאר המאפיינים נערכים בתצוגת התוכנית או החזית.',
   'Out of the room': 'אל מחוץ לחדר',
   'Outlets on the plate': 'שקעים בלוחית',
+  'Oven + coffee machine': 'תנור + מכונת קפה',
+  'Oven + drawers': 'תנור + מגירות',
+  'Oven + microwave': 'תנור + מיקרוגל',
   'Over 30 cm the overhang needs support: a waterfall at both ends.': 'מעל 30 ס"מ הבליטה צריכה תמיכה: מפל בשני הקצוות.',
   Overhang: 'בליטה',
   PARTITION: 'מחיצה',
   'PIPE BOX': 'תיבת צנרת',
   PLAN: 'תוכנית',
+  Pantry: 'מזווה',
   Partition: 'מחיצה',
   'Partition on {wall} at {x}': 'מחיצה על {wall} ב-{x}',
   'Partition wall': 'מחיצה',
@@ -307,6 +315,7 @@ export const HE: Record<string, string> = {
   REF: 'מקרר',
   'ROOM {cm} cm': 'חדר {cm} ס"מ',
   'Range Hood': 'קולט אדים',
+  'Ready-made towers': 'ארונות מוכנים',
   Rectangle: 'מלבן',
   'Redo (⇧⌘/Ctrl+Shift+Z)': 'ביצוע מחדש (⇧⌘/Ctrl+Shift+Z)',
   'Remove "{name}"{items}? That side of the room becomes open; you can restore the wall later.{extra}':
@@ -336,6 +345,7 @@ export const HE: Record<string, string> = {
   'Seating + waterfall ends': 'ישיבה + קצוות מפל',
   'Select a wall tab first: a partition stands on a room wall': 'בחרו קודם לשונית של קיר: מחיצה ניצבת על קיר החדר',
   'Select a wall tab first: partitions stand on a room wall.': 'בחרו קודם לשונית של קיר: מחיצות ניצבות על קיר החדר.',
+  Shelves: 'מדפים',
   'Shelves inside': 'מדפים פנימיים',
   'Shift = freeform': 'Shift = חופשי',
   Show: 'הצגה',
@@ -364,6 +374,8 @@ export const HE: Record<string, string> = {
     'המעבר בין {run} ל{run2} הוא {gap} ס"מ; נדרשים לפחות {AISLE_MIN} ס"מ כדי לעבוד ולעבור.',
   'The aisle between {run} and {run2} is {gap} cm; leave at least {AISLE_MIN} cm to work and pass.':
     'המעבר בין {run} ל{run2} הוא {gap} ס"מ; השאירו לפחות {AISLE_MIN} ס"מ כדי לעבוד ולעבור.',
+  'The appliances need {cm} cm, but the tower has {box} cm above its plinth.':
+    'המכשירים צריכים {cm} ס"מ, אבל בארון יש {box} ס"מ מעל הצוקל.',
   'The chairs at the {side} of {isl} have {cm} cm of countertop over their knees: leave at least {min} cm (make the island deeper, or move the cabinets on that side).':
     'לכיסאות ב{side} של {isl} יש {cm} ס"מ של משטח מעל הברכיים: השאירו לפחות {min} ס"מ (הגדילו את עומק האי, או הזיזו את הארונות בצד הזה).',
   'The countertop at the end of {isl} sticks out {o} cm past the cabinets: over {OVERHANG_MAX} cm it needs support. Add a waterfall at that end, or a cabinet.':
@@ -400,6 +412,7 @@ export const HE: Record<string, string> = {
   Top: 'עליון',
   'Top / bottom': 'עליון / תחתון',
   'Totals:': 'סיכום:',
+  'Tower zones (box {cm} cm)': 'אזורי הארון (גוף {cm} ס"מ)',
   Triple: 'משולש',
   'Triple socket': 'שקע משולש',
   'Turn 90°': 'סיבוב 90°',
@@ -575,6 +588,7 @@ export const HE: Record<string, string> = {
   '{wall} stands between {what}: the work triangle has to go around it.':
     '{wall} עומד בין {what}: משולש העבודה צריך לעקוף אותו.',
   '{w} × {h} cm at X {x}': '{w} × {h} ס"מ ב-X {x}',
+  '{zone} zone': 'אזור {zone}',
   '● unsaved changes': '● שינויים שלא נשמרו',
   '⚠ hidden by cabinet': '⚠ מוסתר על ידי ארון',
   '⚠ in window/door': '⚠ בחלון/דלת',

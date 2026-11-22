@@ -5,6 +5,7 @@ import { severityByItem, type CornerGhost, type Violation } from '../lib/rules';
 import { FONT, INK, ItemShape, itemBounds, THIN, type ShapeContext } from './ItemShape';
 import { runName, t } from '../lib/i18n';
 import { CATEGORY_LABELS } from '../lib/defaults';
+import { canMoveDivider, zoneHeights } from '../lib/tower';
 
 export const PAD = { left: 80, right: 80, top: 90, bottom: 120 };
 export const WARN = '#dc2626';
@@ -174,6 +175,10 @@ export interface DrawingProps {
   island?: { top: number; thickness: number };
   /** Units of the neighbouring walls standing in this wall's corners: drawn light, not editable. */
   ghosts?: CornerGhost[];
+  /** Tall cabinet (#17): the picked zone of the selected tower. */
+  zoneId?: string | null;
+  /** Tall cabinet (#17): the line above zone `k` of the selected tower grabbed, to resize the zones. */
+  onZoneDividerPointerDown?: (e: ReactPointerEvent, item: KitchenItem, k: number) => void;
 }
 
 /** The full schematic elevation of one wall, in px, with its origin at the top-left of the padded sheet. */
@@ -187,6 +192,8 @@ export function Drawing({
   backdrop,
   island,
   ghosts = [],
+  zoneId,
+  onZoneDividerPointerDown,
 }: DrawingProps) {
   const H = elevationHeight(wall, island);
   const W = wall.widthCm * S;
@@ -580,6 +587,75 @@ export function Drawing({
                 strokeWidth={2}
                 style={{ pointerEvents: 'none' }}
               />
+            );
+          })()}
+
+        {/* The selected tower's zones (#17): heights in cm, the picked zone, and the lines between zones to drag */}
+        {selected?.category === 'tall_cabinet' &&
+          interactive &&
+          (() => {
+            const zones = selected.tallZones ?? [];
+            const heights = zoneHeights(selected);
+            const x0 = selected.x * S;
+            const w = selected.width * S;
+            let bottom = selected.y + (selected.hasToeKick ? selected.toeKickHeight : 0);
+            const spans = heights.map((h) => {
+              const span = { y0: bottom, y1: bottom + h };
+              bottom += h;
+              return span;
+            });
+            const sy = (cm: number) => (H - cm) * S;
+            return (
+              <g>
+                {zones.map((z, k) => (
+                  <g key={z.id} style={{ pointerEvents: 'none' }}>
+                    {z.id === zoneId && (
+                      <rect
+                        x={x0 + 1}
+                        y={sy(spans[k].y1) + 1}
+                        width={w - 2}
+                        height={(spans[k].y1 - spans[k].y0) * S - 2}
+                        fill={SELECT}
+                        fillOpacity={0.08}
+                        stroke={SELECT}
+                        strokeWidth={1.5}
+                        strokeDasharray="5 3"
+                      />
+                    )}
+                    <text
+                      x={x0 + w + 8}
+                      y={sy((spans[k].y0 + spans[k].y1) / 2) + 3}
+                      fontFamily={FONT}
+                      fontSize={9}
+                      fontWeight={700}
+                      fill={SELECT}
+                    >
+                      {fmt(heights[k])}
+                    </text>
+                  </g>
+                ))}
+                {onZoneDividerPointerDown &&
+                  zones.slice(0, -1).map((z, k) =>
+                    canMoveDivider(zones, k) ? (
+                      <g
+                        key={z.id}
+                        style={{ cursor: 'ns-resize' }}
+                        onPointerDown={(e) => onZoneDividerPointerDown(e, selected, k)}
+                      >
+                        <rect x={x0} y={sy(spans[k].y1) - 5} width={w} height={10} fill="transparent" />
+                        <line
+                          x1={x0 + w * 0.3}
+                          y1={sy(spans[k].y1)}
+                          x2={x0 + w * 0.7}
+                          y2={sy(spans[k].y1)}
+                          stroke={SELECT}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    ) : null,
+                  )}
+              </g>
             );
           })()}
       </g>
