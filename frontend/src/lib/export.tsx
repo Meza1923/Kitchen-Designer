@@ -4,7 +4,7 @@ import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } fro
 import { computeCountertops, computeSocketIssues, fmt, isElectrical, isJoint } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
-import { projectProblems, runViolations, type Violation } from './rules';
+import { cornerGhosts, projectProblems, runViolations, type Violation } from './rules';
 import { wallDirection } from './outline';
 import { directionName, getLang, runName, t } from './i18n';
 import { SIDE_NAMES } from './island';
@@ -124,7 +124,13 @@ function wallSvg(
   const markup = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
       <rect width={width} height={height} fill="#ffffff" />
-      <Drawing wall={wall} scale={EXPORT_SCALE} violations={violations} {...islandDrawing(data, wall)} />
+      <Drawing
+        wall={wall}
+        scale={EXPORT_SCALE}
+        violations={violations}
+        {...islandDrawing(data, wall)}
+        ghosts={cornerGhosts(data, wall)}
+      />
     </svg>,
   );
   return { markup, width, height };

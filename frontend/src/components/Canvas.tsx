@@ -5,6 +5,7 @@ import { canMoveVertically, clampY, round1, snapX } from '../lib/geometry';
 import { Drawing, drawingSize, PAD } from './Drawing';
 import { GridBackground, useShiftHeld, useViewport, ZoomControls } from './viewport';
 import { runName, t } from '../lib/i18n';
+import type { CornerGhost } from '../lib/rules';
 
 export const SCALE = 2; // px per cm at 100% zoom
 
@@ -26,10 +27,12 @@ interface Props {
   backdrop?: { kind: 'panel' | 'waterfall'; top: number };
   /** An island side (#15): its countertop, and no wall. */
   island?: { top: number; thickness: number };
+  /** Units of the neighbouring walls in this wall's corners. */
+  ghosts?: CornerGhost[];
 }
 
 /** Interactive front elevation of one wall run. */
-export function Canvas({ wall, selectedId, onSelect, onMoveItem, violations, backdrop, island }: Props) {
+export function Canvas({ wall, selectedId, onSelect, onMoveItem, violations, backdrop, island, ghosts }: Props) {
   const vp = useViewport(drawingSize(wall, SCALE), `${wall.id}:${wall.widthCm}:${wall.heightCm}`);
   const shiftHeld = useShiftHeld();
   const drag = useRef<ItemDrag | null>(null);
@@ -88,6 +91,7 @@ export function Canvas({ wall, selectedId, onSelect, onMoveItem, violations, bac
           violations={violations}
           backdrop={backdrop}
           island={island}
+          ghosts={ghosts}
         />
       </svg>
       <ZoomControls zoom={vp.zoom} onZoom={(f) => vp.zoomAt(f)} onFit={vp.fit} />

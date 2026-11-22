@@ -8,7 +8,7 @@ import type { Rule, RuleContext, Severity, Violation } from './core';
 import { DESIGN_RULES } from './design';
 
 export type { Fix, Rule, Severity, Violation } from './core';
-export { itemName } from './core';
+export { cornerGhosts, itemName, type CornerGhost } from './core';
 
 export const RULES: Rule[] = [...BASE_RULES, ...DESIGN_RULES];
 

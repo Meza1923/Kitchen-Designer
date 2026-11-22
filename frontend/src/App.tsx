@@ -41,7 +41,7 @@ import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
-import { applyAllFixes, projectProblems, violationKey, type Violation } from './lib/rules';
+import { applyAllFixes, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
 import { Canvas } from './components/Canvas';
 import { PlanCanvas } from './components/PlanCanvas';
@@ -784,6 +784,7 @@ export default function App() {
               <Canvas
                 wall={wall}
                 {...islandDrawing(data, wall)}
+                ghosts={cornerGhosts(data, wall)}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onMoveItem={(id, pos) => updateItem(id, pos)}

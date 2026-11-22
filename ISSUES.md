@@ -83,6 +83,7 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 | 22 | Applying one fix gives no feedback | Low | Open | The problem disappears from the list, but nothing is selected or highlighted, so it's unclear what changed. "Add all" shows a message; a single fix doesn't. |
 | 23 | The 3D view's side panel only offers doors/drawers | Low | Open | No Inspector and no problems list in 3D. Clicking a fridge or tall unit does nothing. |
 | 24 | "Save to DB" is developer wording | Low | Open | "Save" or "Save project" is clearer for designers and clients. |
+| 25 | A unit in a corner shows on only one wall's elevation | Medium | Done | The elevation drew only its own run's items, so a corner unit on the next wall was invisible. Fixed on `fix/corner-visible`: the units on the next wall that reach the corner (`cornerGhosts`, `lib/rules/core.ts`) appear as light hatched, dashed outlines labelled with their wall, also in the export. The dimension chain counts them as taken. |
 
 #### Handoff: `fix/13-15-placement` (2026-11-06)
 
@@ -197,3 +198,5 @@ Checked and working: dragging (with live red overlap feedback), Inspector width/
 - 2026-11-21: R21–R23 (`feat/9-islands`, #15) fixed; ready for re-review.
 - 2026-11-21: Verified R21–R23 fixes on `feat/9-islands`; 0 open findings remain — ready for owner check in the app.
 - 2026-11-21: Known issue #21 Done (merged to `main` with #9 / #15).
+- 2026-11-22: Known issue #25 (corner units visible on only one wall) fixed on `fix/corner-visible`; in review.
+- 2026-11-22: Known issue #25 Done (merged to `main`).

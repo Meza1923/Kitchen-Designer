@@ -1,9 +1,10 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { KitchenItem, WallRun } from '../types';
 import { computeCountertops, computeGaps, fmt, isJoint, itemsInLayer, layerOf, type Gap } from '../lib/geometry';
-import { severityByItem, type Violation } from '../lib/rules';
+import { severityByItem, type CornerGhost, type Violation } from '../lib/rules';
 import { FONT, INK, ItemShape, itemBounds, THIN, type ShapeContext } from './ItemShape';
-import { t } from '../lib/i18n';
+import { runName, t } from '../lib/i18n';
+import { CATEGORY_LABELS } from '../lib/defaults';
 
 export const PAD = { left: 80, right: 80, top: 90, bottom: 120 };
 export const WARN = '#dc2626';
@@ -158,6 +159,8 @@ export interface DrawingProps {
   backdrop?: { kind: 'panel' | 'waterfall'; top: number };
   /** An island side (#15): no wall or ceiling, and the island's countertop drawn right across at `top` cm. */
   island?: { top: number; thickness: number };
+  /** Units of the neighbouring walls standing in this wall's corners: drawn light, not editable. */
+  ghosts?: CornerGhost[];
 }
 
 /** The full schematic elevation of one wall, in px, with its origin at the top-left of the padded sheet. */
@@ -170,14 +173,26 @@ export function Drawing({
   violations,
   backdrop,
   island,
+  ghosts = [],
 }: DrawingProps) {
   const H = wall.heightCm;
   const W = wall.widthCm * S;
   const Hpx = H * S;
   const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm };
 
-  const floorGaps = computeGaps(wall, 'floor');
-  const upperGaps = computeGaps(wall, 'upper');
+  // The measured empty stretches leave out what the walls around the corners take up; gaps against those aren't
+  // flagged here (the corner rules judge them).
+  const ghostUnits: KitchenItem[] = ghosts.map((g, k) => ({
+    ...g.item,
+    id: `ghost-${k}`,
+    x: g.x0,
+    width: g.x1 - g.x0,
+  }));
+  const withGhosts = ghostUnits.length ? { ...wall, items: [...wall.items, ...ghostUnits] } : wall;
+  const nearGhost = (g: Gap) =>
+    ghostUnits.some((u) => Math.abs(u.x - g.x1) < 0.5 || Math.abs(u.x + u.width - g.x0) < 0.5);
+  const floorGaps = computeGaps(withGhosts, 'floor').map((g) => (nearGhost(g) ? { ...g, warning: false } : g));
+  const upperGaps = computeGaps(withGhosts, 'upper').map((g) => (nearGhost(g) ? { ...g, warning: false } : g));
   // Gap warnings keep their own dimension-style marker; every other violation is framed / hatched generically.
   const shown = violations.filter(
     (v) =>
@@ -313,6 +328,44 @@ export function Drawing({
             />
           </g>
         )}
+        {/* Units of the walls around the corners, seen from the side: light and dashed, owned by the other wall */}
+        {ghosts.map((g, k) => (
+          <g key={`ghost-${k}`} data-corner-ghost={g.item.id} style={{ pointerEvents: 'none' }}>
+            <rect
+              x={g.x0 * S}
+              y={(H - g.y1) * S}
+              width={(g.x1 - g.x0) * S}
+              height={(g.y1 - g.y0) * S}
+              fill="url(#hatch)"
+              fillOpacity={0.5}
+              stroke={THIN}
+              strokeWidth={1.25}
+              strokeDasharray="5 3"
+            />
+            {g.countertop && (
+              <rect
+                x={g.x0 * S}
+                y={(H - g.countertop.y1) * S}
+                width={(g.x1 - g.x0) * S}
+                height={(g.countertop.y1 - g.countertop.y0) * S}
+                fill="#cbd5e1"
+                stroke={THIN}
+                strokeWidth={1}
+              />
+            )}
+            {(g.x1 - g.x0) * S > 14 && (
+              <Label
+                x={((g.x0 + g.x1) / 2) * S}
+                y={(H - (g.y0 + g.y1) / 2) * S}
+                text={`${runName(g.wall).toUpperCase()} · ${t(CATEGORY_LABELS[g.item.category]).toUpperCase()}`}
+                size={7}
+                weight={700}
+                fill={THIN}
+                rotate={-90}
+              />
+            )}
+          </g>
+        ))}
         {/* Elements, back to front */}
         {floor.map(renderItem)}
         {itemsInLayer(wall, 'seat').map(renderItem)}
