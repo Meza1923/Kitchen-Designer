@@ -120,17 +120,12 @@ function wallSvg(
   violations: Violation[],
   data: ProjectData,
 ): { markup: string; width: number; height: number } {
-  const { width, height } = drawingSize(wall, EXPORT_SCALE);
+  const isl = islandDrawing(data, wall);
+  const { width, height } = drawingSize(wall, EXPORT_SCALE, isl.island);
   const markup = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
       <rect width={width} height={height} fill="#ffffff" />
-      <Drawing
-        wall={wall}
-        scale={EXPORT_SCALE}
-        violations={violations}
-        {...islandDrawing(data, wall)}
-        ghosts={cornerGhosts(data, wall)}
-      />
+      <Drawing wall={wall} scale={EXPORT_SCALE} violations={violations} {...isl} ghosts={cornerGhosts(data, wall)} />
     </svg>,
   );
   return { markup, width, height };

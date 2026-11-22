@@ -84,6 +84,7 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 | 23 | The 3D view's side panel only offers doors/drawers | Low | Open | No Inspector and no problems list in 3D. Clicking a fridge or tall unit does nothing. |
 | 24 | "Save to DB" is developer wording | Low | Open | "Save" or "Save project" is clearer for designers and clients. |
 | 25 | A unit in a corner shows on only one wall's elevation | Medium | Done | The elevation drew only its own run's items, so a corner unit on the next wall was invisible. Fixed on `fix/corner-visible`: the units on the next wall that reach the corner (`cornerGhosts`, `lib/rules/core.ts`) appear as light hatched, dashed outlines labelled with their wall, also in the export. The dimension chain counts them as taken. |
+| 26 | The island's elevation has lines that mean nothing for an island | Medium | Done | It reused the wall drawing: an "H 260 cm" ceiling-height dimension, the "ISLAND SIDE" length floating at ceiling height with dashed lines down to nothing, and 170 cm of empty space above the countertop. Fixed on `fix/island-elevation`: the view is cut to the island plus 20 cm (`elevationHeight`, `components/Drawing.tsx`), the length goes below the island, and the right side measures the countertop height (CT 90) instead of the wall. Also in the export. |
 
 #### Handoff: `fix/13-15-placement` (2026-11-06)
 
@@ -200,3 +201,5 @@ Checked and working: dragging (with live red overlap feedback), Inspector width/
 - 2026-11-21: Known issue #21 Done (merged to `main` with #9 / #15).
 - 2026-11-22: Known issue #25 (corner units visible on only one wall) fixed on `fix/corner-visible`; in review.
 - 2026-11-22: Known issue #25 Done (merged to `main`).
+- 2026-11-22: Known issue #26 (island elevation lines) fixed on `fix/island-elevation`; in review.
+- 2026-11-22: Known issue #26 Done (merged to `main`).

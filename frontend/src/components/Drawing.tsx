@@ -12,10 +12,23 @@ export const AMBER = '#d97706';
 export const SELECT = '#2563eb';
 const MUTED = '#64748b';
 
-export function drawingSize(wall: WallRun, scale: number) {
+/** Room left above an island's countertop (or its tallest element) in its elevation. */
+const ISLAND_HEADROOM_CM = 20;
+
+/**
+ * Height (cm) the elevation shows: the wall up to the ceiling, or for an island side (no wall, no ceiling) just the
+ * island with some room above it.
+ */
+export function elevationHeight(wall: WallRun, island?: { top: number }): number {
+  if (!island) return wall.heightCm;
+  const tallest = Math.max(island.top, ...wall.items.map((i) => i.y + i.height));
+  return Math.min(wall.heightCm, Math.ceil(tallest + ISLAND_HEADROOM_CM));
+}
+
+export function drawingSize(wall: WallRun, scale: number, island?: { top: number }) {
   return {
     width: wall.widthCm * scale + PAD.left + PAD.right,
-    height: wall.heightCm * scale + PAD.top + PAD.bottom,
+    height: elevationHeight(wall, island) * scale + PAD.top + PAD.bottom,
   };
 }
 
@@ -175,7 +188,7 @@ export function Drawing({
   island,
   ghosts = [],
 }: DrawingProps) {
-  const H = wall.heightCm;
+  const H = elevationHeight(wall, island);
   const W = wall.widthCm * S;
   const Hpx = H * S;
   const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm };
@@ -258,7 +271,11 @@ export function Drawing({
   const rowUpperLabels = -14;
   const rowUpperChain = -36;
   const rowTotal = -66;
-  const counterTopPx = countertops.length ? Math.max(...countertops.map((c) => c.y + c.thickness)) : null;
+  const counterTopPx = island
+    ? island.top
+    : countertops.length
+      ? Math.max(...countertops.map((c) => c.y + c.thickness))
+      : null;
 
   return (
     <g>
@@ -487,10 +504,11 @@ export function Drawing({
         <DimH
           x0={0}
           x1={W}
-          y={rowTotal}
+          // An island has no ceiling to measure along: its length goes below, where a wall's countertop row is.
+          y={island ? rowCountertop : rowTotal}
           label={t(island ? 'ISLAND SIDE {cm} cm' : 'WALL {cm} cm', { cm: fmt(wall.widthCm) })}
           color={INK}
-          extFrom={-4}
+          extFrom={island ? Hpx + 4 : -4}
         />
 
         {/* Floor chain (below the wall) */}
@@ -535,7 +553,7 @@ export function Drawing({
         ))}
 
         {/* Vertical dimensions */}
-        <DimV x={-36} y0={0} y1={Hpx} label={t('H {cm} cm', { cm: fmt(H) })} color={INK} extFrom={-4} />
+        {!island && <DimV x={-36} y0={0} y1={Hpx} label={t('H {cm} cm', { cm: fmt(H) })} color={INK} extFrom={-4} />}
         {counterTopPx !== null && (
           <DimV
             x={W + 62}

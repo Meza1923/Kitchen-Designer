@@ -2,7 +2,7 @@ import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { KitchenItem, WallRun } from '../types';
 import type { Violation } from '../lib/rules';
 import { canMoveVertically, clampY, round1, snapX } from '../lib/geometry';
-import { Drawing, drawingSize, PAD } from './Drawing';
+import { Drawing, drawingSize, elevationHeight, PAD } from './Drawing';
 import { GridBackground, useShiftHeld, useViewport, ZoomControls } from './viewport';
 import { runName, t } from '../lib/i18n';
 import type { CornerGhost } from '../lib/rules';
@@ -33,7 +33,10 @@ interface Props {
 
 /** Interactive front elevation of one wall run. */
 export function Canvas({ wall, selectedId, onSelect, onMoveItem, violations, backdrop, island, ghosts }: Props) {
-  const vp = useViewport(drawingSize(wall, SCALE), `${wall.id}:${wall.widthCm}:${wall.heightCm}`);
+  const vp = useViewport(
+    drawingSize(wall, SCALE, island),
+    `${wall.id}:${wall.widthCm}:${elevationHeight(wall, island)}`,
+  );
   const shiftHeld = useShiftHeld();
   const drag = useRef<ItemDrag | null>(null);
   const wallRef = useRef(wall);
