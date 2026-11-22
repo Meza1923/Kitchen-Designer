@@ -307,6 +307,12 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
     - A new island offers **layouts** to start from.
     - The plan shows the **distance** from each side of an island to what faces it (cabinet fronts, or the wall): amber under 105 cm, red under 90 cm.
 
+17. **Warnings** (feature #16, owner, 2026-11-22):
+    - The aisle between an island and the kitchen (and between any facing runs) must be at least **100 cm**; 100 cm or more is fine. Under 100 cm is an error.
+    - A dishwasher by a corner (R1, R3) is a **warning**, not an error.
+    - A fridge needs **5 cm** on each side; gaps of 5–10 cm beside it are fine, under 5 cm is a warning.
+    - Every **warning** can be **silenced** per project (saved with it, can be shown again); errors can't.
+
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.
 - A `washing_machine` gets a countertop only when countertop-bearing units touch it on both sides. Adjacent base units with different heights produce separate countertop slabs.

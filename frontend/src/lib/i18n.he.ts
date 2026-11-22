@@ -134,6 +134,8 @@ export const HE: Record<string, string> = {
   Dishwasher: 'מדיח כלים',
   'Distance from each side of the island to what faces it. Aim for 105–120 cm; under 90 cm is too tight.':
     'המרחק מכל צד של האי למה שמולו. רצוי 105–120 ס"מ; מתחת ל-90 ס"מ צפוף מדי.',
+  'Distance from each side of the island to what faces it. Leave at least 100 cm.':
+    'המרחק מכל צד של האי למה שמולו. השאירו לפחות 100 ס"מ.',
   Door: 'דלת',
   'Door hinge side': 'צד צירי הדלת',
   Doors: 'דלתות',
@@ -162,6 +164,7 @@ export const HE: Record<string, string> = {
   F: 'F',
   'FFL ±0': 'רצפה ±0',
   FRIDGE: 'מקרר',
+  'FRIDGE GAP': 'מרווח מקרר',
   'FRIDGE OPENS AWAY': 'המקרר נפתח הפוך',
   'FRONTS COLLIDE': 'חזיתות מתנגשות',
   'File does not contain a valid kitchen project (missing walls).': 'הקובץ אינו פרויקט מטבח תקין (חסרים קירות).',
@@ -184,6 +187,7 @@ export const HE: Record<string, string> = {
   Height: 'גובה',
   'Height centre (cm)': 'גובה מרכז (ס"מ)',
   'Height distribution': 'חלוקת גובה',
+  'Hide this warning: it can be built this way': 'הסתרת האזהרה: אפשר לבנות כך',
   'Hinge it on the {left}': 'העברת הצירים ל{left}',
   'Hinge side (seen from inside the room)': 'צד צירים (במבט מתוך החדר)',
   'Hinges (doors open towards the other side)': 'צירים (הדלתות נפתחות לצד השני)',
@@ -334,8 +338,12 @@ export const HE: Record<string, string> = {
   'Select a wall tab first: partitions stand on a room wall.': 'בחרו קודם לשונית של קיר: מחיצות ניצבות על קיר החדר.',
   'Shelves inside': 'מדפים פנימיים',
   'Shift = freeform': 'Shift = חופשי',
+  Show: 'הצגה',
   'Show faucet': 'הצגת ברז',
+  'Show this warning again': 'הצגת האזהרה שוב',
   'Side-by-side': 'דלתות צד לצד',
+  Silence: 'השתקה',
+  'Silenced warnings ({n})': 'אזהרות מושתקות ({n})',
   Single: 'יחיד',
   'Single socket': 'שקע יחיד',
   Sink: 'כיור',
@@ -354,6 +362,8 @@ export const HE: Record<string, string> = {
   'Tall Tower Cabinet': 'ארון גבוה (מגדל)',
   'The aisle between {run} and {run2} is {gap} cm; at least {AISLE_MIN} cm is needed to work and pass.':
     'המעבר בין {run} ל{run2} הוא {gap} ס"מ; נדרשים לפחות {AISLE_MIN} ס"מ כדי לעבוד ולעבור.',
+  'The aisle between {run} and {run2} is {gap} cm; leave at least {AISLE_MIN} cm to work and pass.':
+    'המעבר בין {run} ל{run2} הוא {gap} ס"מ; השאירו לפחות {AISLE_MIN} ס"מ כדי לעבוד ולעבור.',
   'The chairs at the {side} of {isl} have {cm} cm of countertop over their knees: leave at least {min} cm (make the island deeper, or move the cabinets on that side).':
     'לכיסאות ב{side} של {isl} יש {cm} ס"מ של משטח מעל הברכיים: השאירו לפחות {min} ס"מ (הגדילו את עומק האי, או הזיזו את הארונות בצד הזה).',
   'The countertop at the end of {isl} sticks out {o} cm past the cabinets: over {OVERHANG_MAX} cm it needs support. Add a waterfall at that end, or a cabinet.':
@@ -513,6 +523,8 @@ export const HE: Record<string, string> = {
     '{item} ו{name} באותו צד של הכיור: שימו אותם בצדדים מנוגדים כך שאפשר להשתמש בשניהם בזמן השטיפה.',
   '{item} has {best} cm of clear countertop beside it{side}; leave at least {LANDING} cm to put things down.':
     'ל{item} יש {best} ס"מ של משטח פנוי לידו{side}; השאירו לפחות {LANDING} ס"מ להנחת דברים.',
+  '{item} has {cm} cm beside it on the {side}: a fridge needs at least {min} cm on each side for air and for its doors.':
+    'ל{item} יש {cm} ס"מ לצידו ב{side}: מקרר צריך לפחות {min} ס"מ מכל צד לאוורור ולפתיחת הדלתות.',
   '{item} is covered by a cabinet.': '{item} מוסתר על ידי ארון.',
   '{item} is hinged {gap} cm from the units on {neighbour}: leave {HINGE_GAP}–{HINGE_GAP2} cm so the door opens past 90°.':
     'הצירים של {item} במרחק {gap} ס"מ מהיחידות ב{neighbour}: השאירו {HINGE_GAP}–{HINGE_GAP2} ס"מ כדי שהדלת תיפתח מעבר ל-90°.',

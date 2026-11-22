@@ -351,6 +351,8 @@ interface Props {
   /** Rule violations involving this item. */
   problems: Violation[];
   onFix: (v: Violation) => void;
+  /** Silence one of the element's warnings (#16). */
+  onSilence?: (v: Violation) => void;
 }
 
 export function Inspector({
@@ -364,6 +366,7 @@ export function Inspector({
   onDelete,
   problems,
   onFix,
+  onSilence,
 }: Props) {
   const [yUnlocked, setYUnlocked] = useState(false);
   useEffect(() => setYUnlocked(false), [item.id]);
@@ -386,7 +389,12 @@ export function Inspector({
         />
         {problems.length > 0 && (
           <div className="mt-3">
-            <ProblemsList violations={problems} title="Problems with this element" onFix={onFix} />
+            <ProblemsList
+              violations={problems}
+              title="Problems with this element"
+              onFix={onFix}
+              onSilence={onSilence}
+            />
           </div>
         )}
       </div>

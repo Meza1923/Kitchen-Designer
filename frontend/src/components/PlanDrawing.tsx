@@ -28,9 +28,8 @@ import { FONT, INK, THIN } from './ItemShape';
 import { directionName, runName, t as tr } from '../lib/i18n';
 
 export const PLAN_PAD = 90;
-/** Aisle distances (#15): red under 90 cm, amber under 105 cm (R4's working-aisle guideline). */
-const AISLE_RED = 90;
-const AISLE_AMBER = 105;
+/** Aisle distances (#15): red under 100 cm, the minimum (owner, 2026-11-22; same as R4). */
+const AISLE_MIN_CM = 100;
 const T = WALL_THICKNESS_CM;
 
 export const planSize = (data: ProjectData, scale: number) => ({
@@ -792,7 +791,7 @@ export function PlanDrawing({
           .filter(({ run }) => isIslandFront(run))
           .flatMap(({ run }) =>
             islandClearances(data, run).map((c) => {
-              const color = c.distance < AISLE_RED ? WARN : c.distance < AISLE_AMBER ? AMBER : THIN;
+              const color = c.distance < AISLE_MIN_CM ? WARN : THIN;
               const mid = { x: (c.from.x + c.to.x) / 2, y: (c.from.y + c.to.y) / 2 };
               const vertical = Math.abs(c.to.x - c.from.x) < 0.5;
               return (

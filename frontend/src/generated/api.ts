@@ -165,6 +165,8 @@ export interface components {
             /** Activewallid */
             activeWallId: string;
             room?: components["schemas"]["Room"] | null;
+            /** Silenced */
+            silenced?: string[] | null;
             /** Walls */
             walls: components["schemas"]["WallRun-Input"][];
         };
@@ -173,6 +175,8 @@ export interface components {
             /** Activewallid */
             activeWallId: string;
             room?: components["schemas"]["Room"] | null;
+            /** Silenced */
+            silenced?: string[] | null;
             /** Walls */
             walls: components["schemas"]["WallRun-Output"][];
         };

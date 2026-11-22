@@ -159,9 +159,9 @@ describe('review findings R12–R14 (#10 phase B)', () => {
   });
 
   it('R13: no aisle is measured through a partition', () => {
-    // 220 × 300 room: units on the west and east walls 100 cm apart, with the partition (x 105–115) between them.
+    // 200 × 300 room: units on the west and east walls 80 cm apart, with the partition (x 95–105) between them.
     const layout = { 3: [{ x: 220 }], 1: [{ x: 20 }] };
-    const r = room(220, 300);
+    const r = room(200, 300);
     const walls = createRoomWalls(r);
     const open = place(syncRoom({ room: r, walls, activeWallId: walls[0].id }), layout);
     expect(found(open, 'R4').map((v) => v.badge)).toContain('NARROW AISLE');

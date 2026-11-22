@@ -1,5 +1,5 @@
-import { AlertTriangle, Info, OctagonAlert, Wrench } from 'lucide-react';
-import type { Violation } from '../lib/rules';
+import { AlertTriangle, Bell, BellOff, Info, OctagonAlert, Wrench } from 'lucide-react';
+import { canSilence, type Violation } from '../lib/rules';
 import { t } from '../lib/i18n';
 
 const STYLE = {
@@ -15,6 +15,9 @@ export function ProblemsList({
   onFix,
   onFixAll,
   title = 'Problems',
+  onSilence,
+  silenced = [],
+  onUnsilence,
 }: {
   violations: Violation[];
   onSelect?: (runId: string, itemId: string) => void;
@@ -23,8 +26,13 @@ export function ProblemsList({
   /** Apply every available fix; shown when given and at least one problem has a fix. */
   onFixAll?: () => void;
   title?: string;
+  /** Silence a warning (#16): shown on warnings and notes only, never on errors. */
+  onSilence?: (v: Violation) => void;
+  /** Warnings silenced earlier, listed at the end so they can be shown again. */
+  silenced?: Violation[];
+  onUnsilence?: (v: Violation) => void;
 }) {
-  if (!violations.length) return null;
+  if (!violations.length && !silenced.length) return null;
   const counts = (['error', 'warning', 'info'] as const)
     .map((s) => [s, violations.filter((v) => v.severity === s).length] as const)
     .filter(([, n]) => n > 0);
@@ -58,19 +66,59 @@ export function ProblemsList({
                 <Icon size={13} className="mt-px shrink-0" />
                 <span>{v.message}</span>
               </button>
-              {v.fix && onFix && (
-                <button
-                  type="button"
-                  onClick={() => onFix(v)}
-                  className="mb-1.5 ml-6 flex items-center gap-1 rounded border border-current bg-white px-1.5 py-0.5 font-semibold hover:bg-slate-50"
-                >
-                  <Wrench size={11} /> {v.fix.label}
-                </button>
+              {((v.fix && onFix) || (onSilence && canSilence(v))) && (
+                <div className="mb-1.5 ms-6 flex flex-wrap gap-1.5">
+                  {v.fix && onFix && (
+                    <button
+                      type="button"
+                      onClick={() => onFix(v)}
+                      className="flex items-center gap-1 rounded border border-current bg-white px-1.5 py-0.5 font-semibold hover:bg-slate-50"
+                    >
+                      <Wrench size={11} /> {v.fix.label}
+                    </button>
+                  )}
+                  {onSilence && canSilence(v) && (
+                    <button
+                      type="button"
+                      data-silence
+                      onClick={() => onSilence(v)}
+                      title={t('Hide this warning: it can be built this way')}
+                      className="flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-slate-600 hover:bg-slate-50"
+                    >
+                      <BellOff size={11} /> {t('Silence')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           );
         })}
       </div>
+      {silenced.length > 0 && (
+        <details className="mt-2 text-xs text-slate-500" data-silenced>
+          <summary className="cursor-pointer select-none">
+            {t('Silenced warnings ({n})', { n: silenced.length })}
+          </summary>
+          <div className="mt-1 space-y-1">
+            {silenced.map((v, i) => (
+              <div key={i} className="flex items-start gap-1.5 rounded border border-slate-200 bg-slate-50 p-1.5">
+                <BellOff size={12} className="mt-px shrink-0" />
+                <span className="flex-1">{v.message}</span>
+                {onUnsilence && (
+                  <button
+                    type="button"
+                    onClick={() => onUnsilence(v)}
+                    title={t('Show this warning again')}
+                    className="flex shrink-0 items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 hover:bg-slate-100"
+                  >
+                    <Bell size={11} /> {t('Show')}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

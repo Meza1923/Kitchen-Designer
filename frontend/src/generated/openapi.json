@@ -388,6 +388,20 @@
               }
             ]
           },
+          "silenced": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silenced"
+          },
           "walls": {
             "items": {
               "$ref": "#/components/schemas/WallRun-Input"
@@ -418,6 +432,20 @@
                 "type": "null"
               }
             ]
+          },
+          "silenced": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silenced"
           },
           "walls": {
             "items": {

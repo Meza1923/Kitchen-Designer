@@ -52,7 +52,7 @@ import { SIDE_NAMES } from '../island';
 
 const CORNER_FILLER = 5; // R1
 const HINGE_GAP = [5, 10] as const; // R2
-const AISLE_MIN = 105; // R4
+const AISLE_MIN = 100; // R4 (owner, 2026-11-22: 100 cm or more is fine)
 const WINDOW_CASING = 5; // R5
 const COOKTOP_SIDE = [20, 30] as const; // R6
 const SINK_COOKTOP = [40, 60] as const; // R7
@@ -112,7 +112,8 @@ const R1: Rule = {
           return [
             v(
               'R1',
-              'error',
+              // A dishwasher by the corner can be built; it is a warning only (owner, 2026-11-22).
+              i.category === 'dishwasher' ? 'warning' : 'error',
               'CORNER PULL-OUT',
               t(
                 '{item} opens into the corner {clearance} cm from {name} on {neighbour}: add a filler of at least {CORNER_FILLER} cm so the handles clear.',
@@ -219,26 +220,6 @@ const R4: Rule = {
         const area = n.x !== 0 ? { x: lo, y: o0, w: gap, h: o1 - o0 } : { x: o0, y: lo, w: o1 - o0, h: gap };
         // Runs facing each other across a wall (the notch of a U, the tip of an L, a partition) share no aisle.
         if (!rectInOutline(outline, area) || partitions.some(({ rect }) => rectsOverlap(area, rect))) continue;
-        const reach = openReach(p.item) + openReach(q.item);
-        if (reach > gap) {
-          out.push(
-            v(
-              'R4',
-              'error',
-              'FRONTS COLLIDE',
-              t('Open fronts of {item} and {item2} collide: they need {reach} cm, the aisle is {gap} cm.', {
-                item: at(p.run, p.item),
-                item2: at(q.run, q.item),
-                reach: fmt(reach),
-                gap: fmt(gap),
-              }),
-              {
-                items: [ref(p.run, p.item), ref(q.run, q.item)],
-                planArea: area,
-              },
-            ),
-          );
-        }
         const key = `${p.run.id}|${q.run.id}`;
         if (gap < AISLE_MIN && gap < (narrowest.get(key)?.gap ?? Infinity)) narrowest.set(key, { gap, p, q, area });
       }
@@ -247,9 +228,9 @@ const R4: Rule = {
       out.push(
         v(
           'R4',
-          'warning',
+          'error',
           'NARROW AISLE',
-          t('The aisle between {run} and {run2} is {gap} cm; at least {AISLE_MIN} cm is needed to work and pass.', {
+          t('The aisle between {run} and {run2} is {gap} cm; leave at least {AISLE_MIN} cm to work and pass.', {
             run: runName(p.run.name),
             run2: runName(q.run.name),
             gap: fmt(gap),
@@ -481,7 +462,7 @@ const R3: Rule = {
         return [
           v(
             'R3',
-            'error',
+            'warning', // can be built (owner, 2026-11-22)
             'DISHWASHER CORNER',
             t(
               'The open door of {item} (about {DW_DOOR} cm) blocks {name} on {neighbour}: move the dishwasher at least {DW_DOOR} cm from the corner.',

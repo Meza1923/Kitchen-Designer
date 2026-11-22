@@ -41,7 +41,7 @@ import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
-import { applyAllFixes, checkProject, type Violation } from './lib/rules';
+import { applyAllFixes, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
 import { Canvas } from './components/Canvas';
 import { PlanCanvas } from './components/PlanCanvas';
@@ -101,6 +101,8 @@ function WallOverview({
   onSelectProblem,
   onFix,
   onFixAll,
+  silenced,
+  onSilence,
 }: {
   wall: WallRun;
   violations: Violation[];
@@ -108,6 +110,8 @@ function WallOverview({
   onSelectProblem: (runId: string, itemId: string) => void;
   onFix: (v: Violation) => void;
   onFixAll: () => void;
+  silenced: Violation[];
+  onSilence: (v: Violation, on: boolean) => void;
 }) {
   const rows = scheduleRows(wall);
   const sorted = wall.items.filter((i) => !isJoint(i)).sort((a, b) => a.x - b.x || a.y - b.y);
@@ -116,7 +120,15 @@ function WallOverview({
       <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-700">
         {t('{run} · Schedule', { run: runName(wall.name) })}
       </h3>
-      <ProblemsList violations={violations} onSelect={onSelectProblem} onFix={onFix} onFixAll={onFixAll} />
+      <ProblemsList
+        violations={violations}
+        onSelect={onSelectProblem}
+        onFix={onFix}
+        onFixAll={onFixAll}
+        silenced={silenced}
+        onSilence={(v) => onSilence(v, true)}
+        onUnsilence={(v) => onSilence(v, false)}
+      />
       {rows.length === 0 ? (
         <p className="text-sm text-slate-400">
           {t('No elements yet. Add some from the catalog on the left, then click one to edit it.')}
@@ -172,10 +184,18 @@ export default function App() {
   const selectedRun = selectedId ? data.walls.find((w) => w.items.some((i) => i.id === selectedId)) : undefined;
   const selected = selectedRun?.items.find((i) => i.id === selectedId) ?? null;
   // Messages are written in the current language, so they're rebuilt when it changes.
-  const violations = useMemo(() => {
+  // Silenced warnings (#16) are left out of the drawings and listed apart.
+  const { shown: violations, silenced: silencedViolations } = useMemo(() => {
     void lang;
-    return checkProject(data);
+    return projectProblems(data);
   }, [data, lang]);
+  const silenceProblem = (v: Violation, on: boolean) => {
+    const key = violationKey(v);
+    setData((d) => {
+      const rest = (d.silenced ?? []).filter((k) => k !== key);
+      return { ...d, silenced: on ? [...rest, key] : rest.length ? rest : undefined };
+    });
+  };
 
   const notify = (kind: 'ok' | 'error', text: string) => {
     setToast({ kind, text });
@@ -794,6 +814,7 @@ export default function App() {
               onDuplicate={() => duplicateItem(selected)}
               onDelete={() => deleteItem(selected.id)}
               problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
+              onSilence={(v) => silenceProblem(v, true)}
               onFix={applyFix}
             />
           ) : (
@@ -822,6 +843,8 @@ export default function App() {
                 onSelectProblem={selectInPlan}
                 onFix={applyFix}
                 onFixAll={applyFixes}
+                silenced={silencedViolations}
+                onSilence={silenceProblem}
               />
             </>
           )}

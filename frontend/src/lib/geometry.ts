@@ -5,6 +5,8 @@ export type Layer = 'floor' | 'upper' | 'counter' | 'electrical' | 'seat';
 
 export const SNAP_DISTANCE_CM = 3;
 export const GAP_WARNING_CM = 10;
+/** A fridge needs at least this much free on each side (air, and room for its doors to open). */
+export const FRIDGE_GAP_CM = 5;
 /** Gaps narrower than this are treated as flush (gap = 0). */
 export const FLUSH_EPS_CM = 0.1;
 
@@ -228,7 +230,10 @@ export function computeGaps(wall: WallRun, layer: 'floor' | 'upper'): Gap[] {
     if (width < FLUSH_EPS_CM) return;
     if (!neighbours.some((n) => layerOf(n.category) === layer)) return;
     const [y0, y1] = gapVertical(neighbours);
-    gaps.push({ layer, x0, x1, width, y0, y1, warning: width < GAP_WARNING_CM });
+    // Beside a fridge a small gap is on purpose (air, doors): only under FRIDGE_GAP_CM is it a problem, and the
+    // fridge rule reports that (owner, 2026-11-22).
+    const fridge = neighbours.some((n) => n.category === 'fridge');
+    gaps.push({ layer, x0, x1, width, y0, y1, warning: width < (fridge ? 0 : GAP_WARNING_CM) });
   };
   if (layer === 'upper') {
     // Upper items sit at different heights (a shelf below a wall cabinet), so each one is measured only against

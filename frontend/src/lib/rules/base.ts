@@ -1,10 +1,68 @@
 /** Checks that existed before the rules system, kept with their original behaviour. */
-import { computeGaps, computeOverlaps, computeSocketIssues, computeUnsupported, fmt } from '../geometry';
-import { computePlanConflicts } from '../plan';
-import { at, itemName, perRun, ref, type Rule, type Violation } from './core';
+import {
+  canCollide,
+  computeGaps,
+  computeOverlaps,
+  computeSocketIssues,
+  computeUnsupported,
+  fmt,
+  FRIDGE_GAP_CM,
+  layerOf,
+} from '../geometry';
+import { computePlanConflicts, runEnds } from '../plan';
+import { at, itemName, liveRuns, perRun, ref, type Rule, type Violation } from './core';
 import { runName, t } from '../i18n';
 
+/** A fridge needs FRIDGE_GAP_CM free on each side, against a cabinet or a wall (owner, 2026-11-22). */
+const fridgeGap: Rule = {
+  id: 'fridge_gap',
+  title: 'Fridge side clearance',
+  check: ({ data }) =>
+    liveRuns(data).flatMap((run) => {
+      const ends = runEnds(data, run);
+      const units = run.items.filter(
+        (i) => layerOf(i.category) === 'floor' && (i.depth > 0 || i.category === 'partition_joint'),
+      );
+      return run.items
+        .filter((f) => f.category === 'fridge')
+        .flatMap((f) => {
+          const others = units.filter((u) => u.id !== f.id && canCollide(u, f));
+          const left = others.filter((u) => u.x + u.width <= f.x + 0.5).map((u) => f.x - (u.x + u.width));
+          const right = others.filter((u) => u.x >= f.x + f.width - 0.5).map((u) => u.x - (f.x + f.width));
+          // Against the wall at a run end, when that end meets a wall.
+          if (ends.start.kind === 'inside_corner') left.push(f.x);
+          if (ends.end.kind === 'inside_corner') right.push(run.widthCm - f.x - f.width);
+          return (
+            [
+              ['left', Math.min(Infinity, ...left)],
+              ['right', Math.min(Infinity, ...right)],
+            ] as const
+          )
+            .filter(([, gap]) => gap > -0.5 && gap < FRIDGE_GAP_CM - 0.05)
+            .map(([side, gap]): Violation => ({
+              rule: 'fridge_gap',
+              severity: 'warning',
+              badge: t('FRIDGE GAP'),
+              message: t(
+                '{item} has {cm} cm beside it on the {side}: a fridge needs at least {min} cm on each side for air and for its doors.',
+                { item: at(run, f), cm: fmt(Math.max(0, gap)), side: t(side), min: FRIDGE_GAP_CM },
+              ),
+              items: [ref(run, f)],
+              // Where the tight side is (also keeps the two sides apart when one is silenced).
+              wallArea: {
+                runId: run.id,
+                x0: side === 'left' ? f.x - Math.max(0, gap) : f.x + f.width,
+                x1: side === 'left' ? f.x : f.x + f.width + Math.max(0, gap),
+                y0: f.y,
+                y1: f.y + f.height,
+              },
+            }));
+        });
+    }),
+};
+
 export const BASE_RULES: Rule[] = [
+  fridgeGap,
   {
     id: 'overlap',
     title: 'Overlapping elements',

@@ -20,6 +20,30 @@ export function checkProject(data: ProjectData): Violation[] {
   return RULES.flatMap((r) => r.check(ctx)).sort((a, b) => RANK[a.severity] - RANK[b.severity]);
 }
 
+/**
+ * A stable name for one problem (#16): its rule, the elements it is about, and for a gap where it is. It doesn't
+ * depend on the language, so a silenced warning stays silenced after switching to Hebrew.
+ */
+export function violationKey(v: Violation): string {
+  const items = v.items
+    .map((i) => i.itemId)
+    .sort()
+    .join(',');
+  const area = v.wallArea ? `${v.wallArea.runId}@${Math.round(v.wallArea.x0)}` : '';
+  return `${v.rule}|${items}|${area}`;
+}
+
+/** Warnings and notes can be silenced; errors can't (owner, 2026-11-22: only what can still be built). */
+export const canSilence = (v: Violation) => v.severity !== 'error';
+
+/** The project's problems split into the ones to show and the ones the user silenced. */
+export function projectProblems(data: ProjectData): { shown: Violation[]; silenced: Violation[] } {
+  const off = new Set(data.silenced ?? []);
+  const all = checkProject(data);
+  const silenced = all.filter((v) => canSilence(v) && off.has(violationKey(v)));
+  return { shown: all.filter((v) => !silenced.includes(v)), silenced };
+}
+
 /** Violations that touch a run: one of its items, or an area in its elevation. */
 export const runViolations = (violations: Violation[], runId: string) =>
   violations.filter((v) => v.wallArea?.runId === runId || v.items.some((i) => i.runId === runId));

@@ -116,6 +116,8 @@ class ProjectData(BaseModel):
     room: Optional[Room] = None
     walls: list[WallRun]
     activeWallId: str
+    # Warnings the user chose to silence (#16): keys from the client's violationKey
+    silenced: Optional[list[str]] = None
 
 
 def default_project_data() -> ProjectData:

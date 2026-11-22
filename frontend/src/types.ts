@@ -150,6 +150,8 @@ export interface ProjectData {
   room: Room;
   walls: WallRun[];
   activeWallId: string;
+  /** Warnings the user silenced (#16): their `violationKey`s. Errors can't be silenced. */
+  silenced?: string[];
 }
 
 export interface ProjectSummary {

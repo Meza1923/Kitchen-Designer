@@ -4,7 +4,7 @@ import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } fro
 import { computeCountertops, computeSocketIssues, fmt, isElectrical, isJoint } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
-import { checkProject, runViolations, type Violation } from './rules';
+import { projectProblems, runViolations, type Violation } from './rules';
 import { wallDirection } from './outline';
 import { directionName, getLang, runName, t } from './i18n';
 import { SIDE_NAMES } from './island';
@@ -229,7 +229,7 @@ function electricalSection(data: ProjectData): string {
 
 /** PNG of the active elevation (with its schedule) or, when `wall` is null, of the floor plan. */
 export async function exportPng(projectName: string, data: ProjectData, wall: WallRun | null) {
-  const violations = checkProject(data);
+  const violations = projectProblems(data).shown; // silenced warnings stay off the sheets (#16)
   const { markup, width, height } = wall ? wallSvg(wall, violations, data) : planSvg(data, violations);
   const img = new Image();
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
@@ -319,7 +319,7 @@ const esc = (s: string) =>
 export function printPdf(projectName: string, data: ProjectData) {
   const win = window.open('', '_blank');
   if (!win) throw new Error(t('Pop-up blocked: allow pop-ups to print.'));
-  const violations = checkProject(data);
+  const violations = projectProblems(data).shown; // silenced warnings stay off the sheets (#16)
   const plan = planSvg(data, violations);
   const planProblems = violations.filter((v) => v.planArea);
   const problemList = (vs: Violation[]) =>

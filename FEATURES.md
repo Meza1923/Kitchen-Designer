@@ -23,6 +23,7 @@ Suggested build order: 1 → 2 → 3 (small and independent)Gemini review: feat/
 | 13 | Catalog groups that open on click | Small | Done |
 | 14 | Island designer: a full-screen editor with four views | Large | Replaced by #15 |
 | 15 | Islands edited in the plan, countertop first, with aisle distances | Large | Done |
+| 16 | Warning review: aisle 100 cm, fridge gaps, dishwasher by a corner, silence button | Medium | Done |
 
 ## Details
 
@@ -378,6 +379,19 @@ Each phase gets its own handoff for review.
   - Aisles are measured from the countertop edge, not from the chairs.
   - The plan's aisle lines show for every island all the time (no on/off yet).
 
+### 16. Warning review ("inside kitchen")
+
+**What (owner, 2026-11-22):** went through every warning on the "inside kitchen" project. Built quickly, **without Gemini review** (owner).
+
+**Decided (owner, 2026-11-22; PROJECT.md decision 17):**
+- **Aisle:** at least **100 cm** between the island and the kitchen; 100 or more is fine. Applied to every pair of facing runs: under 100 cm is one red NARROW AISLE. The "fronts collide" estimate is gone, and the island's distance lines are red under 100 cm.
+- **The orange frames on the cooktop and sink** were R17 (work triangle legs over 270 cm). This stays a warning.
+- **Dishwasher by a corner:** can be built, so R3 and R1 for a dishwasher are warnings, not errors.
+- **Fridge:** the only element that needs a gap under 10 cm. 5 cm or more beside it is fine (no "gap too narrow"). Under 5 cm on a side, against a cabinet or a wall, is a new **FRIDGE GAP** warning.
+- **Silence:** every warning (buildable but not perfect) has a **Silence** button. A silenced warning leaves the plan, the elevation and print, is listed under "Silenced warnings" with **Show** to bring it back, and is saved with the project. Errors can't be silenced.
+
+**Result on "inside kitchen":** from 5 errors and 5 warnings to 0 errors and 4 warnings (dishwasher by the corner ×2, fridge landing space, work triangle), all of which can be silenced.
+
 ### 11. Dishwasher: integrated or visible
 
 **What (owner, 2026-11-07):** the dishwasher has two options, integrated or not.
@@ -555,3 +569,5 @@ The owner asked for all open features on one branch (2026-11-07): **#9 islands, 
 - 2026-11-21: #15 built on `feat/9-islands` (island panel, countertop-first model, aisle distances); the #14 designer removed. In review.
 - 2026-11-21: #15 review findings R21–R23 fixed. 198 frontend tests pass.
 - 2026-11-21: `feat/9-islands` merged into `main` (owner approved): #5 phases C + D, #6 phase 2, #8, #9, #11–#13 and #15 Done; #14 was replaced by #15.
+- 2026-11-22: #16 (owner): warning review on "inside kitchen"; built on `feat/16-warnings` without Gemini review.
+- 2026-11-22: #16 merged into `main` (owner approved, no Gemini review).
