@@ -85,6 +85,7 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 | 24 | "Save to DB" is developer wording | Low | Open | "Save" or "Save project" is clearer for designers and clients. |
 | 25 | A unit in a corner shows on only one wall's elevation | Medium | Done | The elevation drew only its own run's items, so a corner unit on the next wall was invisible. Fixed on `fix/corner-visible`: the units on the next wall that reach the corner (`cornerGhosts`, `lib/rules/core.ts`) appear as light hatched, dashed outlines labelled with their wall, also in the export. The dimension chain counts them as taken. |
 | 26 | The island's elevation has lines that mean nothing for an island | Medium | Done | It reused the wall drawing: an "H 260 cm" ceiling-height dimension, the "ISLAND SIDE" length floating at ceiling height with dashed lines down to nothing, and 170 cm of empty space above the countertop. Fixed on `fix/island-elevation`: the view is cut to the island plus 20 cm (`elevationHeight`, `components/Drawing.tsx`), the length goes below the island, and the right side measures the countertop height (CT 90) instead of the wall. Also in the export. |
+| 27 | The PDF is full of tables and warnings, has pages for empty walls, and overlapping labels | Medium | Done | Fixed on `fix/pdf-export-drawings-only`. The PDF is a clean set of drawings (owner, 2026-11-23): floor plan and elevations only, no tables, no electrical schedule page, no warning frames, gap marks or warning lists (`plain` prop on `Drawing` / `PlanDrawing`). A wall gets a page only with a cabinet or appliance (`hasUnits`, `lib/export.tsx`). Headers: "countertop 3 cm thick"; an island shows its length and countertop height instead of the room height. Drawings (also on screen): overlapping size labels and upper dimensions are stacked (`lib/lanes.ts`), a partition no longer gets a size label under the wall, the top chain only measures gaps beside the wall's own units (no "565/574" over an empty wall), and the floating "CEILING 260" label is gone from the plan. Pages: each sheet is a fixed A4 height (180 mm, flex layout) so the drawing shrinks to fit; before, its `80vh` height pushed it onto the next page in the owner's browser, giving title-only pages (9 pages for 4 sheets). Checked by exporting a copy of the owner's project in Chrome on the isolated app, in Hebrew with the browser's header and footer, on A4 and Letter: 4 pages each. The PNG export keeps its table and warnings. |
 
 #### Handoff: `fix/13-15-placement` (2026-11-06)
 
@@ -203,3 +204,9 @@ Checked and working: dragging (with live red overlap feedback), Inspector width/
 - 2026-11-22: Known issue #25 Done (merged to `main`).
 - 2026-11-22: Known issue #26 (island elevation lines) fixed on `fix/island-elevation`; in review.
 - 2026-11-22: Known issue #26 Done (merged to `main`).
+- 2026-11-23: Known issue #27 (PDF without tables, no pages for walls without units) fixed on `fix/pdf-export-drawings-only`; in review.
+- 2026-11-23: Reviewed `fix/pdf-export-drawings-only` (#27): 0 findings; ready for owner check in the app.
+- 2026-11-23: #27 extended: clean PDF (no warnings), island header, overlapping labels on elevations, plan ceiling label.
+- 2026-11-23: Reviewed extended `fix/pdf-export-drawings-only` (#27): 0 findings; ready for owner check in the app.
+- 2026-11-23: #27: title-only pages in the PDF (drawing pushed to the next page) fixed.
+- 2026-11-23: Known issue #27 Done (merged to `main`).

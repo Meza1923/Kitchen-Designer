@@ -157,7 +157,9 @@ export const HE: Record<string, string> = {
   'Electrical Schedule': 'רשימת חשמל',
   Element: 'רכיב',
   Elevation: 'חזית',
-  'Elevation · {w} × {h} cm · countertop {ct} cm': 'חזית · {w} × {h} ס"מ · משטח {ct} ס"מ',
+  'Elevation · {w} × {h} cm · countertop {ct} cm thick': 'חזית · {w} × {h} ס"מ · עובי משטח {ct} ס"מ',
+  'Island elevation · {w} cm long · countertop at {h} cm, {ct} cm thick':
+    'חזית אי · אורך {w} ס"מ · משטח בגובה {h} ס"מ, בעובי {ct} ס"מ',
   Enabled: 'פעיל',
   'End Panel': 'פאנל סיום',
   Ends: 'קצוות',

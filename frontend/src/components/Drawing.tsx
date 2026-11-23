@@ -6,6 +6,7 @@ import { FONT, INK, ItemShape, itemBounds, THIN, type ShapeContext } from './Ite
 import { runName, t } from '../lib/i18n';
 import { CATEGORY_LABELS } from '../lib/defaults';
 import { canMoveDivider, zoneHeights } from '../lib/tower';
+import { lanes } from '../lib/lanes';
 
 export const PAD = { left: 80, right: 80, top: 90, bottom: 120 };
 export const WARN = '#dc2626';
@@ -179,7 +180,16 @@ export interface DrawingProps {
   zoneId?: string | null;
   /** Tall cabinet (#17): the line above zone `k` of the selected tower grabbed, to resize the zones. */
   onZoneDividerPointerDown?: (e: ReactPointerEvent, item: KitchenItem, k: number) => void;
+  /** A clean sheet (PDF): no warning marks or colours. */
+  plain?: boolean;
 }
+
+/** A chain dimension's label span (px), for `lanes`. */
+const dimSpan = (x0: number, x1: number, label: string) => {
+  const w = Math.max(x1 - x0, textWidth(label, 9) + 4);
+  const c = (x0 + x1) / 2;
+  return { x0: Math.min(x0, c - w / 2), x1: Math.max(x1, c + w / 2) };
+};
 
 /** The full schematic elevation of one wall, in px, with its origin at the top-left of the padded sheet. */
 export function Drawing({
@@ -194,6 +204,7 @@ export function Drawing({
   ghosts = [],
   zoneId,
   onZoneDividerPointerDown,
+  plain,
 }: DrawingProps) {
   const H = elevationHeight(wall, island);
   const W = wall.widthCm * S;
@@ -211,11 +222,20 @@ export function Drawing({
   const withGhosts = ghostUnits.length ? { ...wall, items: [...wall.items, ...ghostUnits] } : wall;
   const nearGhost = (g: Gap) =>
     ghostUnits.some((u) => Math.abs(u.x - g.x1) < 0.5 || Math.abs(u.x + u.width - g.x0) < 0.5);
-  const floorGaps = computeGaps(withGhosts, 'floor').map((g) => (nearGhost(g) ? { ...g, warning: false } : g));
-  const upperGaps = computeGaps(withGhosts, 'upper').map((g) => (nearGhost(g) ? { ...g, warning: false } : g));
+  // Only gaps beside one of this wall's own units are measured: an empty wall up to a corner unit of the next wall
+  // says nothing (and an upper gap measured at two heights printed two numbers on top of each other).
+  const touchesOwn = (g: Gap) =>
+    wall.items.some((u) => Math.abs(u.x + u.width - g.x0) < 0.5 || Math.abs(u.x - g.x1) < 0.5);
+  const measured = (layer: 'floor' | 'upper') =>
+    computeGaps(withGhosts, layer)
+      .filter(touchesOwn)
+      .map((g) => (plain || nearGhost(g) ? { ...g, warning: false } : g));
+  const floorGaps = measured('floor');
+  const upperGaps = measured('upper');
   // Gap warnings keep their own dimension-style marker; every other violation is framed / hatched generically.
   const shown = violations.filter(
     (v) =>
+      !plain &&
       v.severity !== 'info' &&
       v.rule !== 'narrow_gap' &&
       (v.wallArea?.runId === wall.id || v.items.some((i) => i.runId === wall.id)),
@@ -225,6 +245,34 @@ export function Drawing({
   const countertops = island ? [] : computeCountertops(wall);
   const floor = itemsInLayer(wall, 'floor').sort((a, b) => a.x - b.x);
   const upper = itemsInLayer(wall, 'upper').sort((a, b) => a.x - b.x);
+  // Size labels and chain dimensions that would overlap (a shelf under a wall cabinet, a narrow unit) are stacked.
+  const sizeText = (i: KitchenItem) => `${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`;
+  const labelSpans = (items: KitchenItem[]) =>
+    lanes(
+      items.map((i) => {
+        const c = (i.x + i.width / 2) * S;
+        const w = textWidth(sizeText(i), 8);
+        return { x0: c - w / 2, x1: c + w / 2 };
+      }),
+      6,
+    );
+  const floorLabelled = floor.filter((i) => !isJoint(i)); // a partition carries its own name
+  const floorLabelLanes = labelSpans(floorLabelled);
+  const upperLabelLanes = labelSpans(upper);
+  const upperChain = [
+    ...upper.map((i) => ({ key: i.id, x0: i.x, x1: i.x + i.width, width: i.width, color: MUTED })),
+    ...upperGaps.map((g, k) => ({
+      key: `gap-${k}`,
+      x0: g.x0,
+      x1: g.x1,
+      width: g.width,
+      color: g.warning ? AMBER : '#94a3b8',
+    })),
+  ].filter((d, k, all) => all.findIndex((o) => Math.abs(o.x0 - d.x0) < 0.05 && Math.abs(o.x1 - d.x1) < 0.05) === k);
+  const upperChainLanes = lanes(
+    upperChain.map((d) => dimSpan(d.x0 * S, d.x1 * S, fmt(d.width))),
+    -1, // chain dimensions that only share an end tick stay on one line
+  );
   const counter = itemsInLayer(wall, 'counter');
   const electrical = itemsInLayer(wall, 'electrical');
   const selected = wall.items.find((i) => i.id === selectedId);
@@ -486,26 +534,23 @@ export function Drawing({
         })()}
 
         {/* Upper chain (above the wall) */}
-        {upper.map((i) => (
+        {upper.map((i, k) => (
           <Label
             key={i.id}
             x={(i.x + i.width / 2) * S}
-            y={rowUpperLabels}
-            text={`${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`}
+            y={rowUpperLabels - Math.min(upperLabelLanes[k], 1) * 10}
+            text={sizeText(i)}
             size={8}
           />
         ))}
-        {upper.map((i) => (
-          <DimH key={i.id} x0={i.x * S} x1={(i.x + i.width) * S} y={rowUpperChain} label={fmt(i.width)} />
-        ))}
-        {upperGaps.map((g, i) => (
+        {upperChain.map((d, k) => (
           <DimH
-            key={i}
-            x0={g.x0 * S}
-            x1={g.x1 * S}
-            y={rowUpperChain}
-            label={fmt(g.width)}
-            color={g.warning ? AMBER : '#94a3b8'}
+            key={d.key}
+            x0={d.x0 * S}
+            x1={d.x1 * S}
+            y={rowUpperChain - Math.min(upperChainLanes[k], 1) * 14}
+            label={fmt(d.width)}
+            color={d.color}
           />
         ))}
         <DimH
@@ -519,12 +564,12 @@ export function Drawing({
         />
 
         {/* Floor chain (below the wall) */}
-        {floor.map((i) => (
+        {floorLabelled.map((i, k) => (
           <Label
             key={i.id}
             x={(i.x + i.width / 2) * S}
-            y={rowFloorLabels}
-            text={`${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`}
+            y={rowFloorLabels + Math.min(floorLabelLanes[k], 1) * 9}
+            text={sizeText(i)}
             size={8}
           />
         ))}

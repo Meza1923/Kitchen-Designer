@@ -24,7 +24,7 @@ import {
 } from '../lib/plan';
 import { severityByItem, type Violation } from '../lib/rules';
 import { AMBER, Badge, DimH, DimV, Label, SELECT, WARN } from './Drawing';
-import { FONT, INK, THIN } from './ItemShape';
+import { INK, THIN } from './ItemShape';
 import { directionName, runName, t as tr } from '../lib/i18n';
 
 export const PLAN_PAD = 90;
@@ -82,6 +82,8 @@ export interface PlanDrawingProps {
   onCornerPointerDown?: (e: ReactPointerEvent, corner: number) => void;
   /** Rule violations for the project (see lib/rules.ts). */
   violations: Violation[];
+  /** A clean sheet (PDF): no warning marks or colours. */
+  plain?: boolean;
 }
 
 export function PlanDrawing({
@@ -94,6 +96,7 @@ export function PlanDrawing({
   onCornerPointerDown,
   onPartitionTipPointerDown,
   violations,
+  plain,
 }: PlanDrawingProps) {
   const { room } = data;
   const W = room.widthCm * S;
@@ -102,7 +105,7 @@ export function PlanDrawing({
   const px = (r: Rect) => ({ x: r.x * S, y: r.y * S, width: r.w * S, height: r.h * S });
   const runs = data.walls.map((run) => ({ run, f: wallFrame(room, run) }));
   // Gap warnings have their own marker below; everything else is framed / hatched generically.
-  const shown = violations.filter((v) => v.severity !== 'info' && v.rule !== 'narrow_gap');
+  const shown = plain ? [] : violations.filter((v) => v.severity !== 'info' && v.rule !== 'narrow_gap');
   const flagged = severityByItem(shown);
   const active = data.activeWallId;
   // Room outline: one hatched band per wall, outside the room, mitred into its neighbours at both inside and
@@ -731,7 +734,7 @@ export function PlanDrawing({
         {runs.flatMap(({ run, f }) =>
           (['floor', 'upper'] as const).flatMap((layer) =>
             computeGaps(run, layer)
-              .filter((g) => g.warning)
+              .filter((g) => g.warning && !plain)
               .map((g, i) => {
                 const r = localRect(f, g.x0, g.x1, 0, layer === 'floor' ? 60 : 35);
                 const c = toPlan(f, (g.x0 + g.x1) / 2, (layer === 'floor' ? 60 : 35) + 8);
@@ -791,7 +794,7 @@ export function PlanDrawing({
           .filter(({ run }) => isIslandFront(run))
           .flatMap(({ run }) =>
             islandClearances(data, run).map((c) => {
-              const color = c.distance < AISLE_MIN_CM ? WARN : THIN;
+              const color = c.distance < AISLE_MIN_CM && !plain ? WARN : THIN;
               const mid = { x: (c.from.x + c.to.x) / 2, y: (c.from.y + c.to.y) / 2 };
               const vertical = Math.abs(c.to.x - c.from.x) < 0.5;
               return (
@@ -886,9 +889,6 @@ export function PlanDrawing({
           extFrom={-t - 4}
         />
         <DimV x={-t - 44} y0={0} y1={D} label={`${fmt(room.depthCm)} cm`} color={INK} extFrom={-t - 4} />
-        <text x={W + t + 12} y={D + t} fontSize={8} fontFamily={FONT} fill={THIN} style={{ pointerEvents: 'none' }}>
-          {tr('CEILING')} {fmt(room.heightCm)}
-        </text>
       </g>
     </g>
   );
