@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pencil, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import type { ProjectData, Room, Rotation, WallRun } from '../types';
 import { isJoint } from '../lib/geometry';
 import { closingWalls, directionLabels, roomOutline, segmentIndex, segments, type ShapePreset } from '../lib/outline';
@@ -191,7 +191,7 @@ export function WallBar({
                         }
                       }}
                     >
-                      <X size={12} />
+                      <Trash2 size={12} />
                     </button>
                   )}
                 </>

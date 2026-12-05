@@ -82,3 +82,15 @@ export function applyAllFixes(data: ProjectData): { data: ProjectData; applied: 
   }
   return { data, applied, failed };
 }
+
+/**
+ * The element a fix added (or else the first one it changed), to select after applying it (known issue #22). Null
+ * when the fix changed no element (e.g. it resized the island).
+ */
+export function changedItem(before: ProjectData, after: ProjectData): { runId: string; itemId: string } | null {
+  const old = new Map(before.walls.flatMap((w) => w.items.map((i) => [i.id, JSON.stringify(i)] as const)));
+  const items = after.walls.flatMap((w) => w.items.map((i) => ({ runId: w.id, item: i })));
+  const added = items.find(({ item }) => !old.has(item.id));
+  const changed = added ?? items.find(({ item }) => old.get(item.id) !== JSON.stringify(item));
+  return changed ? { runId: changed.runId, itemId: changed.item.id } : null;
+}

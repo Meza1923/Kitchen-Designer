@@ -69,8 +69,11 @@ export type TallZoneType = 'door' | 'drawers' | 'oven' | 'microwave' | 'coffee' 
 export interface TallZoneConfig {
   id: string;
   type: TallZoneType;
-  heightPct: number; // Sum of zones must equal 100%
+  heightCm: number; // Sum of zones equals the tower's box (height - toeKickHeight)
+  heightPct?: number; // Legacy (pre-#17); converted to heightCm on load
   drawerCount?: number; // Used if type === 'drawers'
+  doorCount?: 1 | 2; // Door zones; missing means 1
+  shelfCount?: number; // Door and open zones (0–5); missing means none
 }
 
 export interface KitchenItem {
@@ -162,7 +165,7 @@ export interface ProjectData {
 Left sidebar palette with buttons to spawn elements onto the active wall:
 1. **Base Cabinet:** `W: 60, H: 87, Y: 0, ToeKick: 10` (Locks to floor `Y=0`).
 2. **Upper Wall Cabinet:** `W: 60, H: 70, Y: 145, ToeKick: 0` (Free vertical `Y` drag).
-3. **Tall Tower Cabinet (Built-in):** `W: 60, H: 215, Y: 0, ToeKick: 10`. Default 3 zones: Bottom Drawers (`40%`), Middle Built-in Oven (`28%`), Top Door (`32%`).
+3. **Tall Tower Cabinet (Built-in):** `W: 60, H: 215, Y: 0, ToeKick: 10` (box `205 cm`). Default 3 zones (in cm, bottom to top): Bottom Drawers (`75 cm`), Middle Built-in Oven (`60 cm`, bottom at `85 cm`), Top Door (`70 cm`).
 4. **Corner Blocker / Dead Space:** `W: 65, H: 87, Y: 0, ToeKick: 10`. Drawn with a diagonal hatch pattern (`///`) and labeled `"CORNER INTERSECTION"` to represent a perpendicular cabinet run from an adjacent wall.
 5. **Fridge:** `W: 90, H: 185, Y: 0`. Drawn with double doors + handle lines + `"FRIDGE"` label.
 6. **Washing Machine:** `W: 60, H: 85, Y: 0`. Drawn with a front circular drum and top control panel.
@@ -312,6 +315,16 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
     - A dishwasher by a corner (R1, R3) is a **warning**, not an error.
     - A fridge needs **5 cm** on each side; gaps of 5–10 cm beside it are fine, under 5 cm is a warning.
     - Every **warning** can be **silenced** per project (saved with it, can be shown again); errors can't.
+
+18. **Fridge types** (feature #2, owner, 2026-10-27): Three types — side-by-side, French door, and top/bottom; a fridge without a type defaults to side-by-side. Default width is **90 cm** for side-by-side and French door, and **60 cm** for top/bottom.
+
+19. **Appliance drawings & 3D realism** (features #3 & #12, owner, 2026-10-27): The elevation stays a schematic technical drawing with real-world line detail; realistic materials go in the **3D view only**.
+
+20. **Corner fillers & one-click fixes** (feature #4, owner, 2026-10-27): A filler is its own element, separate from the corner blocker. Filler fixes are **one click, never automatic**, so the app never moves cabinets on its own. Sizes: **5 cm** for R1, **10 cm** for R2, and up to **5 cm** in total for R14. On a full wall, the nearest regular cabinet is narrowed by exactly the shortfall (cabinets without a sink or cooktop first; never below **30 cm**; never an appliance or a tower housing one). Narrow gaps under 10 cm aren't auto-filled.
+
+21. **Design rule severities & two-step ranges** (feature #5, owner, 2026-10-27): Two severities — **red** for physical conflicts (R1–R5, R8, R10, R11, R13, R14) and **amber** for good-practice guidelines (R6, R7, R9, R12, R15–R19). Ranges are checked in two steps: below the lower value gets the rule's severity; between the lower and upper value is "tight", one step softer (red becomes amber, and amber appears in the problems list without a frame). Decision 17 later changed R1/R3 for a dishwasher to warnings and set the minimum aisle to 100 cm.
+
+22. **Tall tower cabinet** (feature #17, owner, 2026-11-22): Zones are stored in **cm** (`heightCm`; legacy `heightPct` is converted on load) and always add up to the tower's box (`height - toeKickHeight`). Appliances keep fixed real opening heights: **oven 60 cm** (compact **45 cm**), **microwave 38 or 45 cm**, **coffee machine 45 cm**; flexible zones (doors, drawers, open shelves, min 10 cm) share the rest. Ready-made towers: **Oven + drawers** (default), **Oven + microwave**, **Oven + coffee machine**, **Pantry**. Zones can be picked and resized directly in the elevation drawing.
 
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.

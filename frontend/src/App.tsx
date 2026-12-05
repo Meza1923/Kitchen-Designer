@@ -42,7 +42,7 @@ import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
-import { applyAllFixes, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
+import { applyAllFixes, changedItem, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
 import { Canvas } from './components/Canvas';
 import { PlanCanvas } from './components/PlanCanvas';
@@ -355,10 +355,19 @@ export default function App() {
     return x;
   };
 
+  /** One fix (#22): select what it added or changed, on its own wall, and say what was done. */
   const applyFix = (v: Violation) => {
-    const result = v.fix!.apply(data);
-    if (typeof result === 'string') notify('error', t("Can't add the filler: {reason}.", { reason: t(result) }));
-    else setData(() => result);
+    const fix = v.fix!;
+    const result = fix.apply(data);
+    if (typeof result === 'string') {
+      notify('error', t('Couldn\'t apply "{fix}": {reason}.', { fix: fix.label, reason: t(result) }));
+      return;
+    }
+    const picked = changedItem(data, result);
+    const onIsland = picked && result.walls.find((w) => w.id === picked.runId)?.kind === 'island';
+    setData(() => (picked && !onIsland ? { ...result, activeWallId: picked.runId } : result));
+    if (picked) setSelectedId(picked.itemId);
+    notify('ok', t('Done: {fix}.', { fix: fix.label }));
   };
 
   const applyFixes = () => {
@@ -614,8 +623,7 @@ export default function App() {
             <FolderOpen size={14} /> {t('Load Project')}
           </button>
           <button className="btn btn-primary" disabled={busy === 'save' || !project.name.trim()} onClick={save}>
-            {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}{' '}
-            {t('Save to DB')}
+            {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />} {t('Save')}
           </button>
           <span className="mx-1 h-5 w-px bg-slate-600" />
           <button className="btn" onClick={() => exportJson(project.name, data)}>
