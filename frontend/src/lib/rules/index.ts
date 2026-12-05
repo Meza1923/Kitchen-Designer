@@ -64,13 +64,16 @@ export function severityByItem(violations: Violation[]): Map<string, Severity> {
  * Apply every available fix, re-checking after each one (fixes shift units, so later problems may change or vanish).
  * Each problem is fixed at most once; `failed` explains the ones that couldn't be.
  */
-export function applyAllFixes(data: ProjectData): { data: ProjectData; applied: number; failed: string[] } {
+export function applyAllFixes(
+  data: ProjectData,
+  check: (data: ProjectData) => Violation[] = checkProject,
+): { data: ProjectData; applied: number; failed: string[] } {
   const tried = new Set<string>();
   const failed: string[] = [];
   let applied = 0;
   for (let guard = 0; guard < 100; guard++) {
     const key = (v: Violation) => `${v.rule}:${v.items.map((i) => i.itemId).join(',')}`;
-    const next = checkProject(data).find((v) => v.fix && !tried.has(key(v)));
+    const next = check(data).find((v) => v.fix && !tried.has(key(v)));
     if (!next) break;
     tried.add(key(next));
     const result = next.fix!.apply(data);

@@ -18,6 +18,7 @@ export function ProblemsList({
   onSilence,
   silenced = [],
   onUnsilence,
+  fixAllLabel = 'Add all needed fillers',
 }: {
   violations: Violation[];
   onSelect?: (runId: string, itemId: string) => void;
@@ -31,6 +32,7 @@ export function ProblemsList({
   /** Warnings silenced earlier, listed at the end so they can be shown again. */
   silenced?: Violation[];
   onUnsilence?: (v: Violation) => void;
+  fixAllLabel?: string;
 }) {
   if (!violations.length && !silenced.length) return null;
   const counts = (['error', 'warning', 'info'] as const)
@@ -48,7 +50,7 @@ export function ProblemsList({
       </h3>
       {onFixAll && violations.some((v) => v.fix) && (
         <button type="button" className="btn mb-1.5 w-full justify-center text-xs" onClick={onFixAll}>
-          <Wrench size={13} /> {t('Add all needed fillers')}
+          <Wrench size={13} /> {t(fixAllLabel)}
         </button>
       )}
       <div className="space-y-1">

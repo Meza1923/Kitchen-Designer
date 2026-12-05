@@ -25,29 +25,24 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 | 17 | Tall tower cabinet: real appliance sizes, zones in cm, ready-made towers, editing in the drawing | Medium–Large | Done |
 | 18 | Handle position on cabinet doors: top, middle or bottom | Small–Medium | Done |
 | 19 | Lift-up flap door in the tall tower | Small–Medium | Done |
+| 20 | Symmetry panel: what doesn't line up, with a repair button for each | Medium | Done |
 
 ## Active details
 
-### #18 Handle position on cabinet doors
+### #20 Symmetry panel
 
-- **What:** choose where the handle sits on a cabinet door: top, middle or bottom.
-- **Decided (owner, 2026-12-05):** a project-wide default per cabinet kind (base, wall, tower) plus a per-cabinet override in the Inspector. Doors only: drawers keep their handle centred near the top of each front.
-- **Done when:** the Inspector of a base, wall or tower cabinet offers Default / Top / Middle / Bottom and "make it the default for all"; the elevation, 3D and PDF draw the handle there; old projects look as before (base top, wall bottom, tower middle).
+- **What:** a list of everything that doesn't line up, each with a button that repairs it.
+- **Decided (owner, 2026-12-05):** checks for uneven widths in a row, uneven heights / tops, and things not centred (not: upper vs base edges). It is a **Symmetry** tab next to the problems list, with Fix buttons and "Fix all". Differences from 0.5 up to 5 cm count; bigger ones are intentional. List only: nothing is marked on the drawings.
+- **Done when:** the tab lists the findings with a repair each; a repair never makes elements overlap or leave the wall (it says why instead); "Fix all" repairs what it can.
 
-### #19 Lift-up flap door in the tall tower
+### Handoff: #20 (branch `feat/20-symmetry`)
 
-- **What:** a door zone of a tall tower can be a lift-up flap (דלת קלפה), hinged at the top, instead of hinged doors.
-- **Decided (owner, 2026-12-05):** lift-up (hinged at the top); available on any door zone of a tower. The ready-made Oven + microwave and Oven + coffee machine towers start with a flap on top.
-- **Done when:** a door zone can be switched between Doors and Flap; the flap is drawn with its opening marks pointing to the top hinge and a horizontal handle at the bottom, in the elevation, 3D and PDF; the hinge rules ignore flaps.
-
-### Handoff: #18 and #19 (branch `feat/18-19-handles-and-flap`)
-
-- **Data:** `KitchenItem.handlePosition` (`top` / `middle` / `bottom`, missing = project default), `ProjectData.handleDefaults` (`base` / `upper` / `tall`, missing = base top, wall bottom, tower middle), `TallZoneConfig.flap`. Backend schema and generated types updated; old projects look the same.
-- **Handles (#18):** `lib/handles.ts` (`handleAt`, `setHandleDefault`). Inspector: a **Handle** field (Default (…) / Top / Middle / Bottom) under the doors of base and wall cabinets and in a tower's zones section; a cabinet with its own choice offers **"Use … for all …"**, which sets the project default for that kind and clears the others' own choices (one undo step). Drawn in the elevation, PDF/PNG and 3D. Drawers unchanged.
-- **Flap (#19):** a door zone's **Front** is 1 Door / 2 Doors / Flap. A flap is drawn with its opening marks meeting at the top hinge and a horizontal handle along the bottom (elevation and 3D); the Oven + microwave and Oven + coffee machine towers start with one. Hinge rules ignore flap zones; a flap's open reach counts as its height (max 40 cm). The hinge-side and handle fields hide when a tower has no hinged door.
-- **How to check:** add a tall tower → **Oven + microwave**; select a base cabinet → Handle **Bottom** → **Use bottom for all base cabinets**; look at the elevation, 3D and Print / PDF.
-- **Checked:** all checks (227 frontend tests incl. 6 new in `lib/handles.test.ts`, backend tests, lint, format, build). In the isolated app (empty DB, Chrome via Playwright): the preset tower's flap in the elevation and 3D, the Handle field, "Use bottom for all base cabinets" moving both base cabinets' handles, and the zone card's Front chips.
-- **Known limits:** the handle is always vertical on hinged doors (no horizontal handles or handle-less fronts); a flap is one front across the tower's width; the 3D panel (#10) doesn't offer the handle choice.
+- **Checks (`lib/symmetry.ts`):** *widths*: touching units of one kind (base, wall, tall) whose widths differ by 0.5–5 cm → equal widths, same total length. *Tops*: wall cabinets and towers whose tops differ by 0.5–5 cm → the most common top (wall cabinets move, towers change height and their zones refit). *Bottoms*: wall cabinets → the most common bottom, keeping the top. *Centre*: a hood over its cooktop, a sink or cooktop on the cabinet below, a wall cabinet over a base cabinet of the same width → centred.
+- **Repairs** are refused with a reason when they'd make elements overlap or leave the wall. A single repair selects what it changed and says "Done: …" (#22); "Fix all" re-checks after each one (`applyAllFixes` now takes the check to run).
+- **UI:** the overview panel (nothing selected) has two tabs, **Problems** and **Symmetry**, each with a count.
+- **How to check:** three base cabinets 59 / 61 / 60 side by side; a wall cabinet 2 cm higher than its neighbours; a sink 3 cm off its cabinet → Symmetry tab → each Fix, or Fix all.
+- **Checked:** all checks (233 frontend tests, 6 new in `lib/symmetry.test.ts`). In the isolated app (test project via the API: base cabinets 59 / 61 / 60, a wall cabinet 2 cm high, a sink 2.5 cm off centre): the Symmetry tab listed them, **Fix all** repaired all three and the sink's CUTOUT OVER JOINT problem went away with it. A cabinet that is only hung too high is listed once (tops), not also for its bottom.
+- **Known limits:** sinks aren't centred under windows; edges of wall cabinets vs the base cabinets below aren't compared (not chosen); findings can't be silenced.
 
 ## Known limits from finished features
 
@@ -60,6 +55,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - **#10:** corner drag that would make a wall `< 1 cm` is refused as a whole; corner handles are always shown; partitions are fixed at 10 cm thick and ceiling height, 90° from room walls only, windows/doors don't cut their 3D body, and host cabinet bands aren't drawn around the joint in the plan.
 - **#15:** cabinets of different depths on one island side line up at the back; aisles measure from the countertop edge (not chairs) and always show for every island.
 - **#17:** no integrated-fridge zone; tower shelves aren't drawn in 3D; dragging zone grips and clicking zones weren't hand-checked in the running app.
+- **#18–#19:** hinged-door handles are always vertical (no horizontal handles or handle-less fronts); a flap is one front across the tower's width; the 3D panel doesn't offer the handle choice.
 - **Room resize (#14):** growing the room leaves units in place; confirmation uses the browser's dialog.
 
 ## Change log
@@ -70,3 +66,6 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-05: Added #18 (handle position) and #19 (flap door in the tower) with the owner's decisions; in progress on `feat/18-19-handles-and-flap`.
 - 2026-12-05: #18 and #19 built on `feat/18-19-handles-and-flap`; in review.
 - 2026-12-05: #18 and #19 Done (merged to `main`).
+- 2026-12-05: Added #20 (symmetry panel) with the owner's decisions; built on `feat/20-symmetry`, in review.
+- 2026-12-05: Pruned finished details and handoff for merged #18–#19 (known limits carried over).
+- 2026-12-05: #20 Done (merged to `main`).

@@ -42,6 +42,7 @@ import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
+import { symmetryIssues } from './lib/symmetry';
 import { HANDLE_KIND_LABELS, HANDLE_LABELS, setHandleDefault, type HandleKind } from './lib/handles';
 import { applyAllFixes, changedItem, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
@@ -105,9 +106,14 @@ function WallOverview({
   onFixAll,
   silenced,
   onSilence,
+  symmetry,
+  onFixSymmetry,
 }: {
   wall: WallRun;
   violations: Violation[];
+  /** Symmetry findings (#20) and repairing all of them. */
+  symmetry: Violation[];
+  onFixSymmetry: () => void;
   onSelect: (id: string) => void;
   onSelectProblem: (runId: string, itemId: string) => void;
   onFix: (v: Violation) => void;
@@ -115,6 +121,7 @@ function WallOverview({
   silenced: Violation[];
   onSilence: (v: Violation, on: boolean) => void;
 }) {
+  const [tab, setTab] = useState<'rules' | 'symmetry'>('rules');
   const rows = scheduleRows(wall);
   const sorted = wall.items.filter((i) => !isJoint(i)).sort((a, b) => a.x - b.x || a.y - b.y);
   return (
@@ -122,15 +129,50 @@ function WallOverview({
       <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-700">
         {t('{run} · Schedule', { run: runName(wall.name) })}
       </h3>
-      <ProblemsList
-        violations={violations}
-        onSelect={onSelectProblem}
-        onFix={onFix}
-        onFixAll={onFixAll}
-        silenced={silenced}
-        onSilence={(v) => onSilence(v, true)}
-        onUnsilence={(v) => onSilence(v, false)}
-      />
+      {/* Design-rule problems and symmetry findings (#20) in two tabs. */}
+      <div className="mb-2 flex gap-1 border-b border-slate-200" role="tablist">
+        {(
+          [
+            ['rules', t('Problems'), violations.length],
+            ['symmetry', t('Symmetry'), symmetry.length],
+          ] as const
+        ).map(([id, label, n]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-2 py-1 text-xs font-semibold ${
+              tab === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+            <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] text-slate-600">{n}</span>
+          </button>
+        ))}
+      </div>
+      {tab === 'rules' ? (
+        <ProblemsList
+          violations={violations}
+          onSelect={onSelectProblem}
+          onFix={onFix}
+          onFixAll={onFixAll}
+          silenced={silenced}
+          onSilence={(v) => onSilence(v, true)}
+          onUnsilence={(v) => onSilence(v, false)}
+        />
+      ) : symmetry.length ? (
+        <ProblemsList
+          violations={symmetry}
+          title="Not symmetric"
+          onSelect={onSelectProblem}
+          onFix={onFix}
+          onFixAll={onFixSymmetry}
+          fixAllLabel={t('Fix all')}
+        />
+      ) : (
+        <p className="mb-3 text-xs text-slate-500">{t('Everything lines up: no symmetry problems.')}</p>
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-slate-400">
           {t('No elements yet. Add some from the catalog on the left, then click one to edit it.')}
@@ -193,6 +235,10 @@ export default function App() {
   const { shown: violations, silenced: silencedViolations } = useMemo(() => {
     void lang;
     return projectProblems(data);
+  }, [data, lang]);
+  const symmetry = useMemo(() => {
+    void lang;
+    return symmetryIssues(data);
   }, [data, lang]);
   /** Handle position `pos` becomes the default for every cabinet of `kind` (#18): their own choices are cleared. */
   const applyHandleToAll = (kind: HandleKind, pos: HandlePosition) => {
@@ -390,6 +436,18 @@ export default function App() {
         }),
       );
     else notify('ok', applied ? t('Added {n} filler(s).', { n: applied }) : t('No fillers needed.'));
+  };
+
+  /** Repair every symmetry finding (#20), re-checking after each repair. */
+  const applySymmetryFixes = () => {
+    const { data: next, applied, failed } = applyAllFixes(data, symmetryIssues);
+    if (applied) setData(() => next);
+    if (failed.length)
+      notify(
+        'error',
+        t("Fixed {n}; {m} couldn't be fixed: {list}", { n: applied, m: failed.length, list: failed.join(' ') }),
+      );
+    else notify('ok', t('Fixed {n} symmetry problem(s).', { n: applied }));
   };
 
   const selectInPlan = (runId: string, itemId: string | null) => {
@@ -873,6 +931,8 @@ export default function App() {
                 onFixAll={applyFixes}
                 silenced={silencedViolations}
                 onSilence={silenceProblem}
+                symmetry={symmetry}
+                onFixSymmetry={applySymmetryFixes}
               />
             </>
           )}

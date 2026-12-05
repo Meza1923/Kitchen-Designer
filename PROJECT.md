@@ -329,6 +329,8 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
 23. **Handle position** (feature #18, owner, 2026-12-05): cabinet doors have their handle at the **top**, **middle** or **bottom**. Each project has a default per cabinet kind (base, wall, tower; out of the box: base top, wall bottom, tower middle) and each cabinet can override it in the Inspector. Doors only; drawer handles don't move.
 24. **Flap door in the tower** (feature #19, owner, 2026-12-05): any door zone of a tall tower can be a **lift-up flap** (hinged at the top) instead of hinged doors. The ready-made Oven + microwave and Oven + coffee machine towers start with a flap on top.
 
+25. **Symmetry panel** (feature #20, owner, 2026-12-05): a **Symmetry** tab next to the problems list lists uneven widths of units side by side, wall cabinet / tower tops (and wall cabinet bottoms) that almost line up, and hoods, sinks, cooktops and wall cabinets that are slightly off centre, each with a repair button and "Fix all". Only differences from 0.5 to 5 cm count; nothing is marked on the drawings.
+
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.
 - A `washing_machine` gets a countertop only when countertop-bearing units touch it on both sides. Adjacent base units with different heights produce separate countertop slabs.
