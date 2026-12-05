@@ -75,6 +75,9 @@ class KitchenItem(BaseModel):
     doorSwing: Optional[Literal["in", "out"]] = None
     socketCount: Optional[Literal[1, 2, 3, 4]] = None
     handlePosition: Optional[HandlePosition] = None  # cabinet doors (#18); missing means the project default
+    # Vegetable storage (#21), base cabinets: a ventilated door cupboard, or which drawers (0 = top) are ventilated
+    ventilated: Optional[bool] = None
+    ventDrawers: Optional[list[int]] = None
 
 
 class HandleDefaults(BaseModel):

@@ -110,6 +110,11 @@ export interface KitchenItem {
 
   /** Cabinet doors (#18): where the handle sits; missing means the project's default for this kind of cabinet. */
   handlePosition?: HandlePosition;
+
+  /** Vegetable storage (#21), base cabinets with doors: a ventilated cupboard with wire baskets. */
+  ventilated?: boolean;
+  /** Vegetable storage (#21), base cabinets with drawers: the ventilated drawers (0 = the top one). */
+  ventDrawers?: number[];
 }
 
 /** A side of an island (#14), or a face of a partition ('a' / 'b'). */

@@ -11,6 +11,8 @@ import {
   layerOf,
   isOpening,
   isWallMounted,
+  isVegStorage,
+  ventDrawers,
 } from './geometry';
 import { zoneHeights } from './tower';
 import {
@@ -47,6 +49,8 @@ const C = {
   plinth: 0x94a3b8,
   counter: 0xd6d3d1,
   handle: 0x475569,
+  /** Vegetable storage (#21): the dark inside seen through a lattice front. */
+  latticeBack: 0x475569,
   dark: 0x1e293b,
   steel: 0xe2e8f0,
   hatch: 0xcbd5e1,
@@ -149,6 +153,69 @@ class Builder {
     parent.add(mesh);
   }
 
+  private latticeTexture: THREE.Texture | null = null;
+
+  /**
+   * A thin lattice (diamond trellis) panel over plan rect `r` between y0..y1 (#21): crossing diagonal slats every
+   * 3 cm, the holes cut out. `along` is the panel's width along its run (sets the pattern's scale).
+   */
+  lattice(
+    parent: THREE.Object3D,
+    r: Rect,
+    y0: number,
+    y1: number,
+    along: number,
+    o: { item?: KitchenItem; run?: WallRun },
+  ) {
+    const h = y1 - y0;
+    if (along <= 0.5 || h <= 0.5) return;
+    if (!this.latticeTexture) {
+      // One 3 × 3 cm tile: two crossing slats; transparent between them.
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d')!;
+      g.strokeStyle = '#f8fafc';
+      g.lineWidth = 14;
+      for (const [ax, ay, bx, by] of [
+        [-32, 32, 32, -32],
+        [0, 64, 64, 0],
+        [32, 96, 96, 32],
+        [-32, 32, 32, 96],
+        [0, 0, 64, 64],
+        [32, -32, 96, 32],
+      ]) {
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.lineTo(bx, by);
+        g.stroke();
+      }
+      this.latticeTexture = new THREE.CanvasTexture(c);
+      this.latticeTexture.wrapS = this.latticeTexture.wrapT = THREE.RepeatWrapping;
+      this.latticeTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    const map = this.latticeTexture.clone();
+    map.needsUpdate = true;
+    map.repeat.set(along / 3, h / 3);
+    const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.8, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(r.w, h, r.h), mat);
+    mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (o.item) mesh.userData = { itemId: o.item.id, runId: o.run?.id };
+    parent.add(mesh);
+  }
+
+  /** Dark outline of a box (blue when `item` is selected), for shapes built from several edge-less pieces. */
+  edges(parent: THREE.Object3D, r: Rect, y0: number, y1: number, item?: KitchenItem) {
+    const h = y1 - y0;
+    const lines = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, h, r.h)),
+      item?.id === this.selectedId ? this.edgeSelected : this.edge,
+    );
+    lines.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    lines.raycast = () => {};
+    parent.add(lines);
+  }
+
   /** Selection outline only (for items drawn without edges). */
   outline(parent: THREE.Object3D, r: Rect, y0: number, y1: number) {
     const h = y1 - y0;
@@ -235,6 +302,8 @@ interface Panel {
   /** Door handles (#18) by position; drawers and flaps (#19) get a horizontal bar near their top / bottom edge. */
   handle?: HandlePosition | 'drawer' | 'flap';
   hinge?: 'left' | 'right';
+  /** Vegetable storage (#21): a framed front with a ventilated lattice panel. */
+  vent?: boolean;
 }
 
 /** Front panels (doors / drawers / zones) of a cabinet box spanning a0..a1 × y0..y1. */
@@ -272,9 +341,10 @@ function frontPanels(
       if (item.frontType === 'drawers') {
         const pcts =
           item.drawerSplitPcts.length === item.drawerCount ? item.drawerSplitPcts : Array(item.drawerCount).fill(1);
-        return drawers(pcts);
+        const vents = ventDrawers(item);
+        return drawers(pcts).map((p, k) => (vents.includes(k) ? { ...p, vent: true } : p));
       }
-      return doors(item.doorCount, handleAt(item, handles));
+      return doors(item.doorCount, handleAt(item, handles)).map((p) => (isVegStorage(item) ? { ...p, vent: true } : p));
     case 'tall_cabinet': {
       const zones = item.tallZones ?? [];
       const heights = zoneHeights(item);
@@ -307,6 +377,40 @@ function frontPanels(
   }
 }
 
+/** The top rail of a lattice front of height `h` (cm), which carries the handle (#21). */
+const latticeTopRail = (h: number) => Math.min(Math.max(7, h * 0.24), h * 0.4);
+
+/**
+ * A vegetable front (#21): a solid frame (5 cm rails, a wider top rail for the handle) around a recessed lattice
+ * panel, with the dark inside of the cabinet showing through the lattice.
+ */
+function latticeFront(
+  b: Builder,
+  group: THREE.Object3D,
+  f: Frame,
+  depth: number,
+  p: Panel,
+  o: { item: KitchenItem; run: WallRun },
+) {
+  const w = p.a1 - p.a0;
+  const h = p.y1 - p.y0;
+  const rail = Math.min(5, w * 0.15);
+  const top = latticeTopRail(h);
+  const bottom = Math.min(rail, h * 0.15);
+  const [x0, x1, y0, y1] = [p.a0 + rail, p.a1 - rail, p.y0 + bottom, p.y1 - top];
+  const front = localRect(f, p.a0, p.a1, depth - FRONT, depth);
+  const rails = (ax: number, bx: number, ya: number, yb: number) =>
+    b.box(group, localRect(f, ax, bx, depth - FRONT, depth), ya, yb, C.front, { ...o, edges: false });
+  rails(p.a0, p.a1, y1, p.y1); // top rail, carrying the handle
+  rails(p.a0, p.a1, p.y0, y0); // bottom rail
+  rails(p.a0, x0, y0, y1); // sides
+  rails(x1, p.a1, y0, y1);
+  b.edges(group, front, p.y0, p.y1, o.item);
+  b.edges(group, localRect(f, x0, x1, depth - FRONT, depth), y0, y1, o.item);
+  b.box(group, localRect(f, x0, x1, depth - FRONT, depth - FRONT + 0.2), y0, y1, C.latticeBack, { ...o, edges: false });
+  b.lattice(group, localRect(f, x0, x1, depth - 1.2, depth - 0.8), y0, y1, x1 - x0, o);
+}
+
 function addPanels(
   b: Builder,
   group: THREE.Object3D,
@@ -321,9 +425,10 @@ function addPanels(
       applianceFront(b, group, f, depth, p.a0, p.a1, p.y0, p.y1, p.appliance, { item, run });
       continue;
     }
-    b.box(group, localRect(f, p.a0, p.a1, depth - FRONT, depth), p.y0, p.y1, p.color ?? C.front, { item, run });
     const w = p.a1 - p.a0;
     const h = p.y1 - p.y0;
+    if (p.vent) latticeFront(b, group, f, depth, p, { item, run });
+    else b.box(group, localRect(f, p.a0, p.a1, depth - FRONT, depth), p.y0, p.y1, p.color ?? C.front, { item, run });
     if (p.window) {
       const wr = localRect(f, p.a0 + w * p.window.fa0, p.a0 + w * p.window.fa1, depth, depth + 0.3);
       b.box(group, wr, p.y0 + h * p.window.fy0, p.y0 + h * p.window.fy1, C.dark, { item, run, edges: false });
@@ -331,7 +436,13 @@ function addPanels(
     if (!p.handle) continue;
     if (p.handle === 'drawer' || p.handle === 'flap') {
       const hw = Math.min(w * 0.4, 30);
-      const cy = p.handle === 'flap' ? p.y0 + Math.min(h / 2, 6) : p.y1 - Math.min(h / 2, 6);
+      // A lattice drawer's handle sits in the middle of its top rail (#21).
+      const cy =
+        p.handle === 'flap'
+          ? p.y0 + Math.min(h / 2, 6)
+          : p.vent
+            ? p.y1 - latticeTopRail(h) / 2
+            : p.y1 - Math.min(h / 2, 6);
       b.box(
         group,
         localRect(f, p.a0 + (w - hw) / 2, p.a0 + (w + hw) / 2, depth, depth + 2),

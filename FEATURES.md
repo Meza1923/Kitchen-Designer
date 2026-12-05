@@ -26,23 +26,25 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 | 18 | Handle position on cabinet doors: top, middle or bottom | Small–Medium | Done |
 | 19 | Lift-up flap door in the tall tower | Small–Medium | Done |
 | 20 | Symmetry panel: what doesn't line up, with a repair button for each | Medium | Done |
+| 21 | Vegetable storage: lattice (ventilated) drawers and cupboard doors | Small–Medium | Done |
 
 ## Active details
 
-### #20 Symmetry panel
+### #21 Vegetable storage
 
-- **What:** a list of everything that doesn't line up, each with a button that repairs it.
-- **Decided (owner, 2026-12-05):** checks for uneven widths in a row, uneven heights / tops, and things not centred (not: upper vs base edges). It is a **Symmetry** tab next to the problems list, with Fix buttons and "Fix all". Differences from 0.5 up to 5 cm count; bigger ones are intentional. List only: nothing is marked on the drawings.
-- **Done when:** the tab lists the findings with a repair each; a repair never makes elements overlap or leave the wall (it says why instead); "Fix all" repairs what it can.
+- **What:** a drawer or cupboard made for onions, potatoes and other produce that needs air.
+- **Decided (owner, 2026-12-05):** on base cabinets only: a door cupboard's doors, and any drawer of a drawer cabinet, can have a ventilated lattice front. A warning when it stands next to heat. **Look (owner, 2026-12-05, from a reference photo):** a solid front frame with the handle on the top rail and a **diamond lattice (trellis) panel** set into it. Two earlier looks were rejected as unrealistic: vent slots with dashed baskets, and open wire baskets.
+- **Done when:** the Inspector offers it; the elevation, PDF and 3D show it; the warning appears next to an oven, dishwasher or under the cooktop.
 
-### Handoff: #20 (branch `feat/20-symmetry`)
+### Handoff: #21 (branch `feat/21-vegetable-storage`)
 
-- **Checks (`lib/symmetry.ts`):** *widths*: touching units of one kind (base, wall, tall) whose widths differ by 0.5–5 cm → equal widths, same total length. *Tops*: wall cabinets and towers whose tops differ by 0.5–5 cm → the most common top (wall cabinets move, towers change height and their zones refit). *Bottoms*: wall cabinets → the most common bottom, keeping the top. *Centre*: a hood over its cooktop, a sink or cooktop on the cabinet below, a wall cabinet over a base cabinet of the same width → centred.
-- **Repairs** are refused with a reason when they'd make elements overlap or leave the wall. A single repair selects what it changed and says "Done: …" (#22); "Fix all" re-checks after each one (`applyAllFixes` now takes the check to run).
-- **UI:** the overview panel (nothing selected) has two tabs, **Problems** and **Symmetry**, each with a count.
-- **How to check:** three base cabinets 59 / 61 / 60 side by side; a wall cabinet 2 cm higher than its neighbours; a sink 3 cm off its cabinet → Symmetry tab → each Fix, or Fix all.
-- **Checked:** all checks (233 frontend tests, 6 new in `lib/symmetry.test.ts`). In the isolated app (test project via the API: base cabinets 59 / 61 / 60, a wall cabinet 2 cm high, a sink 2.5 cm off centre): the Symmetry tab listed them, **Fix all** repaired all three and the sink's CUTOUT OVER JOINT problem went away with it. A cabinet that is only hung too high is listed once (tops), not also for its bottom.
-- **Known limits:** sinks aren't centred under windows; edges of wall cabinets vs the base cabinets below aren't compared (not chosen); findings can't be silenced.
+- **Data:** `KitchenItem.ventilated` (door cupboards) and `ventDrawers` (drawer indexes, 0 = top); backend schema and generated types updated. Helpers `isVegStorage`, `ventDrawers` in `lib/geometry.ts` (drawers that no longer exist after reducing the drawer count are ignored).
+- **Inspector (Cabinet Fronts, base cabinets):** doors → **Vegetable storage: Lattice doors (ventilated)**; drawers → **Vegetable drawers (lattice front)**, one toggle per drawer (1 = top). Shelves inside are hidden for lattice doors (the lattice is drawn over them).
+- **Drawing:** each lattice front has a 5 cm frame, a wider top rail with the handle, and a diamond lattice (slats every 3 cm, computed already cut to the opening so no SVG clipPath/id is needed: `latticeSlats`, `lib/lattice.ts`; review finding R26); lattice doors drop the dashed opening marks. Same in the PDF/PNG. In 3D (`latticeFront`, `Builder.lattice`): frame rails, a dark inside behind, and a lattice panel from a small repeating canvas texture with the holes cut out. Export: "lattice doors (vegetables)" / "lattice vegetable drawer(s) 3".
+- **Rule R20 (warning, can be silenced):** vegetable storage touching an under-counter oven, a dishwasher or an oven tower, or under a cooktop.
+- **How to check:** a base cabinet with doors next to a dishwasher → tick Vegetable storage → the vents, baskets and the VEG STORAGE BY HEAT warning; a drawer cabinet → toggle drawer 3.
+- **Checked:** all checks (239 frontend tests, 3 new in `lib/vegStorage.test.ts`; backend tests). In the isolated app (test project via the API): lattice cupboard doors and a lattice bottom drawer in the elevation and close up in 3D, compared with the owner's reference photo; the R20 warning on both cabinets beside the dishwasher.
+- **Known limits:** base cabinets only (not tower zones or wall cabinets); no catalog shortcut ("Vegetable drawer" element).
 
 ## Known limits from finished features
 
@@ -56,6 +58,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - **#15:** cabinets of different depths on one island side line up at the back; aisles measure from the countertop edge (not chairs) and always show for every island.
 - **#17:** no integrated-fridge zone; tower shelves aren't drawn in 3D; dragging zone grips and clicking zones weren't hand-checked in the running app.
 - **#18–#19:** hinged-door handles are always vertical (no horizontal handles or handle-less fronts); a flap is one front across the tower's width; the 3D panel doesn't offer the handle choice.
+- **#20:** sinks aren't centred under windows; wall vs base cabinet edges aren't compared; symmetry findings can't be silenced.
 - **Room resize (#14):** growing the room leaves units in place; confirmation uses the browser's dialog.
 
 ## Change log
@@ -69,3 +72,8 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-05: Added #20 (symmetry panel) with the owner's decisions; built on `feat/20-symmetry`, in review.
 - 2026-12-05: Pruned finished details and handoff for merged #18–#19 (known limits carried over).
 - 2026-12-05: #20 Done (merged to `main`).
+- 2026-12-05: Added #21 (vegetable storage) with the owner's decisions; built on `feat/21-vegetable-storage`, in review.
+- 2026-12-05: Pruned finished details and handoff for merged #20 (known limits carried over).
+- 2026-12-05: #21 redrawn after the owner's check ("doesn't look like reality"): open wire baskets instead of vent slots.
+- 2026-12-05: #21 redrawn from the owner's reference photo: lattice fronts (frame, handle on the top rail, diamond trellis panel) instead of open baskets.
+- 2026-12-05: #21 Done (merged to `main`).

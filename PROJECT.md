@@ -331,6 +331,8 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
 
 25. **Symmetry panel** (feature #20, owner, 2026-12-05): a **Symmetry** tab next to the problems list lists uneven widths of units side by side, wall cabinet / tower tops (and wall cabinet bottoms) that almost line up, and hoods, sinks, cooktops and wall cabinets that are slightly off centre, each with a repair button and "Fix all". Only differences from 0.5 to 5 cm count; nothing is marked on the drawings.
 
+26. **Vegetable storage** (feature #21, owner, 2026-12-05): a base cabinet's door cupboard, or any of its drawers, can have a **ventilated lattice front** for onions, potatoes and other produce that need air: a solid frame with the handle on the top rail and a diamond lattice panel, in the elevation, PDF and 3D. **R20** (warning) flags vegetable storage next to an oven or dishwasher or under the cooktop.
+
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.
 - A `washing_machine` gets a countertop only when countertop-bearing units touch it on both sides. Adjacent base units with different heights produce separate countertop slabs.

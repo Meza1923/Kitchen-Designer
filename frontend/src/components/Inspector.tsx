@@ -34,6 +34,8 @@ import {
   fmt,
   hasCabinetFronts,
   hasToeKickOption,
+  isVegStorage,
+  ventDrawers,
   isCounterBearing,
   isElectrical,
   isWallMounted,
@@ -236,6 +238,44 @@ function SumBadge({ total, onNormalize }: { total: number; onNormalize: () => vo
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Vegetable storage (#21), base cabinets: a ventilated cupboard (doors), or which drawers are ventilated, for onions,
+ * potatoes and other produce that needs air.
+ */
+function VegField({ item, onChange }: { item: KitchenItem; onChange: (p: Partial<KitchenItem>) => void }) {
+  if (item.category !== 'base_cabinet' || item.frontType === 'open') return null;
+  if (item.frontType === 'doors')
+    return (
+      <Field label="Vegetable storage">
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={!!item.ventilated}
+            onChange={(e) => onChange({ ventilated: e.target.checked || undefined })}
+          />
+          {t('Lattice doors (ventilated)')}
+        </label>
+      </Field>
+    );
+  const on = ventDrawers(item);
+  const toggle = (k: number) => {
+    const next = on.includes(k) ? on.filter((x) => x !== k) : [...on, k].sort((a, b) => a - b);
+    onChange({ ventDrawers: next.length ? next : undefined });
+  };
+  return (
+    <Field label="Vegetable drawers (lattice front)">
+      <div className="flex flex-wrap items-center gap-1">
+        {Array.from({ length: item.drawerCount }, (_, k) => (
+          <button key={k} className={`chip ${on.includes(k) ? 'chip-active' : ''}`} onClick={() => toggle(k)}>
+            {k + 1}
+          </button>
+        ))}
+        <span className="text-xs text-slate-400">{t('1 = top')}</span>
+      </div>
+    </Field>
   );
 }
 
@@ -738,15 +778,18 @@ export function Inspector({
               {item.frontType === 'doors' && (
                 <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
               )}
-              <Field label="Shelves inside">
-                <Chips
-                  options={[0, 1, 2, 3, 4, 5]}
-                  value={item.shelfCount ?? 0}
-                  onChange={(shelfCount) => onChange({ shelfCount: shelfCount || undefined })}
-                />
-              </Field>
+              {!isVegStorage(item) && (
+                <Field label="Shelves inside">
+                  <Chips
+                    options={[0, 1, 2, 3, 4, 5]}
+                    value={item.shelfCount ?? 0}
+                    onChange={(shelfCount) => onChange({ shelfCount: shelfCount || undefined })}
+                  />
+                </Field>
+              )}
             </>
           )}
+          <VegField item={item} onChange={onChange} />
         </Section>
       )}
 

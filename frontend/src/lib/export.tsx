@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ElementCategory, KitchenItem, ProjectData, WallRun } from '../types';
 import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } from './defaults';
-import { computeCountertops, fmt, isElectrical, isJoint } from './geometry';
+import { computeCountertops, fmt, isElectrical, isJoint, isVegStorage, ventDrawers } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
 import { zoneHeights } from './tower';
@@ -58,6 +58,16 @@ export function describeItem(item: KitchenItem): string {
           : [t(item.doorCount > 1 ? '{n} doors' : '1 door', { n: item.doorCount }), shelves].filter(Boolean).join(', '),
     );
   }
+  if (isVegStorage(item))
+    parts.push(
+      item.frontType === 'drawers'
+        ? t('lattice vegetable drawer(s) {list}', {
+            list: ventDrawers(item)
+              .map((k) => k + 1)
+              .join(', '),
+          })
+        : t('lattice doors (vegetables)'),
+    );
   if (item.category === 'tall_cabinet' && item.tallZones) {
     parts.push(
       item.tallZones

@@ -3,7 +3,7 @@
  * Distances are cm; the rule texts give mm.
  */
 import type { KitchenItem, ProjectData, WallRun } from '../../types';
-import { computeCountertops, fmt, isCounterBearing, layerOf, round1 } from '../geometry';
+import { computeCountertops, fmt, isCounterBearing, isVegStorage, layerOf, round1 } from '../geometry';
 import {
   doorSwingRect,
   islandFootprint,
@@ -1014,7 +1014,37 @@ const R18: Rule = {
     ),
 };
 
+/** Heat and steam make stored onions and potatoes sprout and rot (#21). */
+const HEAT_SOURCES = (i: KitchenItem) =>
+  i.category === 'under_counter_oven' || i.category === 'dishwasher' || hasOvenZone(i);
+
+const R20: Rule = {
+  id: 'R20',
+  title: 'Vegetable storage next to heat',
+  check: perRun((run) =>
+    run.items.filter(isVegStorage).flatMap((veg) => {
+      const beside = run.items.filter((h) => h.id !== veg.id && HEAT_SOURCES(h) && Math.abs(edgeGap(veg, h)) < 0.5);
+      const above = ofCategory(run, 'stove').filter((s) => edgeGap(veg, s) < -0.5);
+      const heat = [...beside, ...above];
+      if (!heat.length) return [];
+      return [
+        v(
+          'R20',
+          'warning',
+          'VEG STORAGE BY HEAT',
+          t(
+            'The vegetable storage {item} is next to {heat}: heat and steam make onions and potatoes sprout and rot. Keep it away from the oven, dishwasher and cooktop.',
+            { item: at(run, veg), heat: heat.map(itemName).join(', ') },
+          ),
+          { items: [ref(run, veg), ...heat.map((h) => ref(run, h))] },
+        ),
+      ];
+    }),
+  ),
+};
+
 export const DESIGN_RULES: Rule[] = [
+  R20,
   R1,
   R2,
   R3,

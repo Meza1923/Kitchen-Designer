@@ -151,6 +151,10 @@ export interface components {
              * @default 10
              */
             toeKickHeight: number;
+            /** Ventdrawers */
+            ventDrawers?: number[] | null;
+            /** Ventilated */
+            ventilated?: boolean | null;
             /** Width */
             width: number;
             /** X */

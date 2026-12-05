@@ -99,6 +99,16 @@ export const isWallOnly = (c: ElementCategory) => isWallMounted(c) || c === 'she
  */
 export const isJoint = (i: KitchenItem) => i.category === 'partition_joint';
 
+/** The ventilated drawers (0 = top) of a base cabinet with drawers (#21), within its drawer count. */
+export const ventDrawers = (i: KitchenItem) =>
+  i.category === 'base_cabinet' && i.frontType === 'drawers'
+    ? (i.ventDrawers ?? []).filter((k) => k >= 0 && k < i.drawerCount)
+    : [];
+
+/** Vegetable storage (#21): a ventilated base cupboard, or a base cabinet with ventilated drawers. */
+export const isVegStorage = (i: KitchenItem) =>
+  i.category === 'base_cabinet' && (i.frontType === 'doors' ? !!i.ventilated : ventDrawers(i).length > 0);
+
 /** Building elements that split a run into separate stretches: partition joints and columns standing on the floor. */
 export const isRunDivider = (i: KitchenItem) => isJoint(i) || (i.category === 'column' && i.y < 1 && i.depth > 0);
 

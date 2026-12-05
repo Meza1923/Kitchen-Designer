@@ -378,6 +378,31 @@
             "title": "Toekickheight",
             "type": "number"
           },
+          "ventDrawers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventdrawers"
+          },
+          "ventilated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventilated"
+          },
           "width": {
             "title": "Width",
             "type": "number"
