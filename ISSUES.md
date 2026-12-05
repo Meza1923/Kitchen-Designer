@@ -45,10 +45,7 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 |---|---|---|---|---|
 | 16 | The project-wide problems list is hard to find and mislabelled | Medium | Open | It shows only when nothing is selected, but every newly added element is auto-selected, so it's usually hidden. It sits under the heading "Wall A · Schedule" although it covers the whole project. The red and amber counts have no labels. |
 | 19 | Auto-placement puts the sink and cooktop side by side | Medium | Open | Adding a sink, then a cooktop, puts them on neighbouring cabinets, which immediately triggers R7 (sink-to-cooktop) and R17 (triangle). Placement could keep the clearances the rules ask for. |
-| 20 | The ✕ on a wall tab removes the wall, but looks like "close tab" | Medium | Done | It asks for confirmation and offers "Restore Wall A", so nothing is lost. But next to the rename pencil, ✕ reads as closing the view. Fixed on `fix/quick-wins-24-20-22`: the ✕ is now a trash icon (`WallBar.tsx`); its tooltip and confirmation are unchanged. |
-| 22 | Applying one fix gives no feedback | Low | Done | The problem disappears from the list, but nothing is selected or highlighted, so it's unclear what changed. "Add all" shows a message; a single fix doesn't. Fixed on `fix/quick-wins-24-20-22`: after one fix the element it added (or else changed) is selected, on its own wall (`changedItem`, `lib/rules/index.ts`), with a "Done: …" message. A fix that fails now names the fix instead of always saying "Can't add the filler" (the hinge and island-depth fixes aren't fillers). |
 | 23 | The 3D view's side panel only offers doors/drawers | Low | Open | No Inspector and no problems list in 3D. Clicking a fridge or tall unit does nothing. |
-| 24 | "Save to DB" is developer wording | Low | Done | "Save" or "Save project" is clearer for designers and clients. Fixed on `fix/quick-wins-24-20-22`: the button says "Save" (Hebrew was already "שמירה"), and so does the empty Load Project list. |
 
 ## Change log
 
@@ -113,3 +110,4 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 - 2026-11-23: Reviewed `fix/quick-wins-24-20-22` (#20, #22, #24): 0 findings; ready for owner check in the app.
 - 2026-12-05: Trimmed to active only (owner): removed the applied questions Q1–Q7, the fixed findings R1–R23, the done known issues (#1, #6, #7, #8, #13–#15, #17, #18, #21, #25–#27) and the merged handoffs for `fix/13-15-placement` and `fix/17-18-small-fixes`. Active items are unchanged. Their two known limits moved to `FEATURES.md` → Carried over.
 - 2026-12-05: Known issues #20, #22, #24 Done (merged to `main`).
+- 2026-12-05: Reviewed `feat/18-19-handles-and-flap` (#18 handle position, #19 tower flap door): 0 findings; ready for owner check in the app. Pruned merged known issues #20, #22, #24.

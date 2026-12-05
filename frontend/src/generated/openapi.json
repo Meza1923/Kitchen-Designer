@@ -14,6 +14,61 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandleDefaults": {
+        "description": "Where door handles sit by default (#18); missing means base top, wall bottom, tower middle.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "tall": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tall"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          }
+        },
+        "title": "HandleDefaults",
+        "type": "object"
+      },
       "KitchenItem": {
         "properties": {
           "burnerCount": {
@@ -181,6 +236,22 @@
             ],
             "title": "Fronttype",
             "type": "string"
+          },
+          "handlePosition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handleposition"
           },
           "hasFaucet": {
             "anyOf": [
@@ -378,6 +449,16 @@
             "title": "Activewallid",
             "type": "string"
           },
+          "handleDefaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandleDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "room": {
             "anyOf": [
               {
@@ -422,6 +503,16 @@
           "activeWallId": {
             "title": "Activewallid",
             "type": "string"
+          },
+          "handleDefaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandleDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "room": {
             "anyOf": [
@@ -614,6 +705,17 @@
               }
             ],
             "title": "Drawercount"
+          },
+          "flap": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flap"
           },
           "heightCm": {
             "anyOf": [

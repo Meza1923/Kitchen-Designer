@@ -30,7 +30,7 @@ export function retypeZone(z: TallZoneConfig, type: TallZoneType): TallZoneConfi
     type,
     heightCm: sizes ? sizes[0] : z.heightCm,
     ...(type === 'drawers' ? { drawerCount: z.drawerCount ?? 3 } : {}),
-    ...(type === 'door' ? { doorCount: z.doorCount ?? 1 } : {}),
+    ...(type === 'door' ? (z.flap ? { flap: true } : { doorCount: z.doorCount ?? 1 }) : {}),
     ...((type === 'door' || type === 'open') && z.shelfCount !== undefined ? { shelfCount: z.shelfCount } : {}),
   };
 }
@@ -182,13 +182,13 @@ export function towerPreset(item: KitchenItem, preset: TowerPreset): TallZoneCon
       makeZone('drawers', UNDER_OVEN_CM, { drawerCount: 2 }),
       makeZone('oven', 60),
       makeZone('microwave', 38),
-      makeZone('door', 30),
+      makeZone('door', 30, { flap: true }), // a lift-up flap over the appliances (#19)
     ],
     oven_coffee: [
       makeZone('drawers', UNDER_OVEN_CM, { drawerCount: 2 }),
       makeZone('oven', 60),
       makeZone('coffee', 45),
-      makeZone('door', 30),
+      makeZone('door', 30, { flap: true }),
     ],
     pantry: [
       makeZone('door', 125, { doorCount: wide ? 2 : 1, shelfCount: 4 }),

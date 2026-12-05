@@ -33,6 +33,15 @@ export type TallZoneType = 'door' | 'drawers' | 'oven' | 'microwave' | 'coffee' 
 /** Side-by-side: 2 doors next to each other · French door: 2 on top, 2 below · Top/bottom: fridge above, freezer below. */
 export type FridgeType = 'side_by_side' | 'french_door' | 'top_bottom';
 
+export type HandlePosition = 'top' | 'middle' | 'bottom';
+
+/** Project-wide door handle positions per cabinet kind (#18); missing means base top, wall bottom, tower middle. */
+export interface HandleDefaults {
+  base?: HandlePosition;
+  upper?: HandlePosition;
+  tall?: HandlePosition;
+}
+
 export interface TallZoneConfig {
   id: string;
   type: TallZoneType;
@@ -43,6 +52,8 @@ export interface TallZoneConfig {
   drawerCount?: number; // Used if type === 'drawers'
   doorCount?: 1 | 2; // Door zones; missing means 1
   shelfCount?: number; // Door and open zones (0–5); missing means none
+  /** Door zones (#19): one lift-up flap hinged at the top instead of hinged doors. */
+  flap?: boolean;
 }
 
 export interface KitchenItem {
@@ -96,6 +107,9 @@ export interface KitchenItem {
 
   // For 'socket': outlets on the plate
   socketCount?: 1 | 2 | 3 | 4;
+
+  /** Cabinet doors (#18): where the handle sits; missing means the project's default for this kind of cabinet. */
+  handlePosition?: HandlePosition;
 }
 
 /** A side of an island (#14), or a face of a partition ('a' / 'b'). */
@@ -157,6 +171,8 @@ export interface ProjectData {
   activeWallId: string;
   /** Warnings the user silenced (#16): their `violationKey`s. Errors can't be silenced. */
   silenced?: string[];
+  /** Door handle positions per cabinet kind (#18). */
+  handleDefaults?: HandleDefaults;
 }
 
 export interface ProjectSummary {

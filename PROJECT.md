@@ -326,6 +326,9 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
 
 22. **Tall tower cabinet** (feature #17, owner, 2026-11-22): Zones are stored in **cm** (`heightCm`; legacy `heightPct` is converted on load) and always add up to the tower's box (`height - toeKickHeight`). Appliances keep fixed real opening heights: **oven 60 cm** (compact **45 cm**), **microwave 38 or 45 cm**, **coffee machine 45 cm**; flexible zones (doors, drawers, open shelves, min 10 cm) share the rest. Ready-made towers: **Oven + drawers** (default), **Oven + microwave**, **Oven + coffee machine**, **Pantry**. Zones can be picked and resized directly in the elevation drawing.
 
+23. **Handle position** (feature #18, owner, 2026-12-05): cabinet doors have their handle at the **top**, **middle** or **bottom**. Each project has a default per cabinet kind (base, wall, tower; out of the box: base top, wall bottom, tower middle) and each cabinet can override it in the Inspector. Doors only; drawer handles don't move.
+24. **Flap door in the tower** (feature #19, owner, 2026-12-05): any door zone of a tall tower can be a **lift-up flap** (hinged at the top) instead of hinged doors. The ready-made Oven + microwave and Oven + coffee machine towers start with a flap on top.
+
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.
 - A `washing_machine` gets a countertop only when countertop-bearing units touch it on both sides. Adjacent base units with different heights produce separate countertop slabs.

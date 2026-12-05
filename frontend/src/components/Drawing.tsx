@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { KitchenItem, WallRun } from '../types';
+import type { HandleDefaults, KitchenItem, WallRun } from '../types';
 import { computeCountertops, computeGaps, fmt, isJoint, itemsInLayer, layerOf, type Gap } from '../lib/geometry';
 import { severityByItem, type CornerGhost, type Violation } from '../lib/rules';
 import { FONT, INK, ItemShape, itemBounds, THIN, type ShapeContext } from './ItemShape';
@@ -182,6 +182,8 @@ export interface DrawingProps {
   onZoneDividerPointerDown?: (e: ReactPointerEvent, item: KitchenItem, k: number) => void;
   /** A clean sheet (PDF): no warning marks or colours. */
   plain?: boolean;
+  /** The project's door handle positions (#18). */
+  handleDefaults?: HandleDefaults;
 }
 
 /** A chain dimension's label span (px), for `lanes`. */
@@ -205,11 +207,12 @@ export function Drawing({
   zoneId,
   onZoneDividerPointerDown,
   plain,
+  handleDefaults,
 }: DrawingProps) {
   const H = elevationHeight(wall, island);
   const W = wall.widthCm * S;
   const Hpx = H * S;
-  const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm };
+  const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm, handleDefaults };
 
   // The measured empty stretches leave out what the walls around the corners take up; gaps against those aren't
   // flagged here (the corner rules judge them).

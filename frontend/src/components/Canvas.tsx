@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import type { KitchenItem, TallZoneConfig, WallRun } from '../types';
+import type { HandleDefaults, KitchenItem, TallZoneConfig, WallRun } from '../types';
 import type { Violation } from '../lib/rules';
 import { canMoveVertically, clampY, round1, snapX } from '../lib/geometry';
 import { Drawing, drawingSize, elevationHeight, PAD } from './Drawing';
@@ -42,6 +42,8 @@ interface Props {
   zoneId?: string | null;
   onZone?: (itemId: string, zoneId: string | null) => void;
   onUpdateItem?: (id: string, patch: Partial<KitchenItem>) => void;
+  /** The project's door handle positions (#18). */
+  handleDefaults?: HandleDefaults;
 }
 
 /** Interactive front elevation of one wall run. */
@@ -57,6 +59,7 @@ export function Canvas({
   zoneId,
   onZone,
   onUpdateItem,
+  handleDefaults,
 }: Props) {
   const vp = useViewport(
     drawingSize(wall, SCALE, island),
@@ -146,6 +149,7 @@ export function Canvas({
           ghosts={ghosts}
           zoneId={zoneId}
           onZoneDividerPointerDown={onUpdateItem ? onZoneDividerPointerDown : undefined}
+          handleDefaults={handleDefaults}
         />
       </svg>
       <ZoomControls zoom={vp.zoom} onZoom={(f) => vp.zoomAt(f)} onFit={vp.fit} />

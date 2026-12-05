@@ -63,7 +63,13 @@ export function describeItem(item: KitchenItem): string {
       item.tallZones
         .map((z, k) => {
           const extra =
-            z.type === 'drawers' ? ` ×${z.drawerCount ?? 3}` : z.type === 'door' && z.doorCount === 2 ? ` ×2` : '';
+            z.type === 'drawers'
+              ? ` ×${z.drawerCount ?? 3}`
+              : z.type === 'door' && z.flap
+                ? ` (${t('flap')})`
+                : z.type === 'door' && z.doorCount === 2
+                  ? ` ×2`
+                  : '';
           return `${t(TALL_ZONE_LABELS[z.type])}${extra} ${fmt(zoneHeights(item)[k])}`;
         })
         .reverse()
@@ -135,6 +141,7 @@ function wallSvg(
         {...isl}
         ghosts={cornerGhosts(data, wall)}
         plain={plain}
+        handleDefaults={data.handleDefaults}
       />
     </svg>,
   );

@@ -32,6 +32,7 @@ ElementCategory = Literal[
 ]
 TallZoneType = Literal["door", "drawers", "oven", "microwave", "coffee", "open"]
 FridgeType = Literal["side_by_side", "french_door", "top_bottom"]
+HandlePosition = Literal["top", "middle", "bottom"]
 
 
 class TallZoneConfig(BaseModel):
@@ -42,6 +43,7 @@ class TallZoneConfig(BaseModel):
     drawerCount: Optional[int] = None
     doorCount: Optional[Literal[1, 2]] = None  # door zones; missing means 1
     shelfCount: Optional[int] = Field(default=None, ge=0, le=5)  # door and open zones; missing means none
+    flap: Optional[bool] = None  # door zones (#19): one lift-up flap hinged at the top instead of hinged doors
 
 
 class KitchenItem(BaseModel):
@@ -72,6 +74,15 @@ class KitchenItem(BaseModel):
     doorHinge: Optional[Literal["left", "right"]] = None
     doorSwing: Optional[Literal["in", "out"]] = None
     socketCount: Optional[Literal[1, 2, 3, 4]] = None
+    handlePosition: Optional[HandlePosition] = None  # cabinet doors (#18); missing means the project default
+
+
+class HandleDefaults(BaseModel):
+    """Where door handles sit by default (#18); missing means base top, wall bottom, tower middle."""
+
+    base: Optional[HandlePosition] = None
+    upper: Optional[HandlePosition] = None
+    tall: Optional[HandlePosition] = None
 
 
 class WallRun(BaseModel):
@@ -121,6 +132,7 @@ class ProjectData(BaseModel):
     activeWallId: str
     # Warnings the user chose to silence (#16): keys from the client's violationKey
     silenced: Optional[list[str]] = None
+    handleDefaults: Optional[HandleDefaults] = None
 
 
 def default_project_data() -> ProjectData:

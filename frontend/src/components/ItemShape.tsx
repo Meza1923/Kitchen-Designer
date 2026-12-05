@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { KitchenItem, TallZoneConfig } from '../types';
+import type { HandleDefaults, HandlePosition, KitchenItem, TallZoneConfig } from '../types';
+import { handleAt } from '../lib/handles';
 import { boxHeight, fmt, fridgeDoors, layerOf, toScreenY } from '../lib/geometry';
 import { zoneHeights } from '../lib/tower';
 import { t } from '../lib/i18n';
@@ -27,6 +28,8 @@ export interface ShapeContext {
   wallHeightCm: number;
   scale: number;
   countertopCm: number;
+  /** The project's door handle positions (#18). */
+  handleDefaults?: HandleDefaults;
 }
 
 /** Bounding box (px) of everything drawn for the item, used for hit-testing and highlight outlines. */
@@ -98,7 +101,21 @@ const Display = ({ cx, cy, w, h }: { cx: number; cy: number; w: number; h: numbe
   <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={1.5} fill="#1e293b" stroke={INK} strokeWidth={0.75} />
 );
 
-function Door({ b, hinge, handleAt }: { b: Box; hinge: 'left' | 'right'; handleAt: 'top' | 'bottom' | 'middle' }) {
+/** A lift-up flap (#19): hinged at the top, so its opening marks meet there; a horizontal handle along the bottom. */
+function Flap({ b }: { b: Box }) {
+  const cx = b.x + b.w / 2;
+  const len = Math.min(b.w * 0.4, 30);
+  const hy = b.y + b.h - 6;
+  return (
+    <g>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} {...LINE} />
+      <polyline points={`${b.x},${b.y + b.h} ${cx},${b.y} ${b.x + b.w},${b.y + b.h}`} {...SWING} />
+      <line x1={cx - len / 2} y1={hy} x2={cx + len / 2} y2={hy} stroke={INK} strokeWidth={2} />
+    </g>
+  );
+}
+
+function Door({ b, hinge, handleAt }: { b: Box; hinge: 'left' | 'right'; handleAt: HandlePosition }) {
   const hx = hinge === 'left' ? b.x + b.w - 5 : b.x + 5;
   const hy =
     handleAt === 'top' ? b.y + 6 : handleAt === 'bottom' ? b.y + b.h - 6 - Math.min(16, b.h * 0.25) : b.y + b.h / 2 - 8;
@@ -188,7 +205,17 @@ function Shelves({ b, count, hidden }: { b: Box; count: number; hidden: boolean 
   );
 }
 
-function CabinetFronts({ item, b, scale, upper }: { item: KitchenItem; b: Box; scale: number; upper: boolean }) {
+function CabinetFronts({
+  item,
+  b,
+  scale,
+  handles,
+}: {
+  item: KitchenItem;
+  b: Box;
+  scale: number;
+  handles?: HandleDefaults;
+}) {
   const shelves = item.shelfCount ?? 0;
   if (item.frontType === 'open') {
     return (
@@ -203,20 +230,20 @@ function CabinetFronts({ item, b, scale, upper }: { item: KitchenItem; b: Box; s
       item.drawerSplitPcts.length === item.drawerCount ? item.drawerSplitPcts : Array(item.drawerCount).fill(1);
     return <Drawers b={b} pcts={pcts} scale={scale} />;
   }
-  const handleAt = upper ? 'bottom' : 'top';
+  const handle = handleAt(item, handles);
   if (item.doorCount === 2) {
     const half = (b.w - REVEAL) / 2;
     return (
       <g>
-        <Door b={{ ...b, w: half }} hinge="left" handleAt={handleAt} />
-        <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt={handleAt} />
+        <Door b={{ ...b, w: half }} hinge="left" handleAt={handle} />
+        <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt={handle} />
         <Shelves b={b} count={shelves} hidden />
       </g>
     );
   }
   return (
     <g>
-      <Door b={b} hinge="left" handleAt={handleAt} />
+      <Door b={b} hinge="left" handleAt={handle} />
       <Shelves b={b} count={shelves} hidden />
     </g>
   );
@@ -362,24 +389,43 @@ function CounterAppliance({ b, coffee }: { b: Box; coffee: boolean }) {
   );
 }
 
-function TallZone({ zone, b, scale, hinge }: { zone: TallZoneConfig; b: Box; scale: number; hinge: 'left' | 'right' }) {
+function TallZone({
+  zone,
+  b,
+  scale,
+  hinge,
+  handle,
+}: {
+  zone: TallZoneConfig;
+  b: Box;
+  scale: number;
+  hinge: 'left' | 'right';
+  handle: HandlePosition;
+}) {
   const cx = b.x + b.w / 2;
   switch (zone.type) {
     case 'door': {
       const shelves = <Shelves b={b} count={zone.shelfCount ?? 0} hidden />;
+      if (zone.flap)
+        return (
+          <g>
+            <Flap b={b} />
+            {shelves}
+          </g>
+        );
       if (zone.doorCount === 2) {
         const half = (b.w - REVEAL) / 2;
         return (
           <g>
-            <Door b={{ ...b, w: half }} hinge="left" handleAt="middle" />
-            <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt="middle" />
+            <Door b={{ ...b, w: half }} hinge="left" handleAt={handle} />
+            <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt={handle} />
             {shelves}
           </g>
         );
       }
       return (
         <g>
-          <Door b={b} hinge={hinge} handleAt="middle" />
+          <Door b={b} hinge={hinge} handleAt={handle} />
           {shelves}
         </g>
       );
@@ -462,7 +508,7 @@ export function ItemShape({ item, ctx }: { item: KitchenItem; ctx: ShapeContext 
         <g>
           <rect x={outer.x} y={outer.y} width={outer.w} height={outer.h - plinth} {...OUTLINE} />
           <Plinth x={outer.x} w={outer.w} bottom={outer.y + outer.h} h={plinth} />
-          <CabinetFronts item={item} b={fronts} scale={S} upper={item.category === 'upper_cabinet'} />
+          <CabinetFronts item={item} b={fronts} scale={S} handles={ctx.handleDefaults} />
         </g>
       );
     }
@@ -480,7 +526,16 @@ export function ItemShape({ item, ctx }: { item: KitchenItem; ctx: ShapeContext 
             const h = (heights[k] / box) * fronts.h;
             bottom -= h;
             const b = { x: fronts.x, y: bottom + REVEAL / 2, w: fronts.w, h: h - REVEAL };
-            return <TallZone key={z.id} zone={z} b={b} scale={S} hinge={item.doorHinge ?? 'left'} />;
+            return (
+              <TallZone
+                key={z.id}
+                zone={z}
+                b={b}
+                scale={S}
+                hinge={item.doorHinge ?? 'left'}
+                handle={handleAt(item, ctx.handleDefaults)}
+              />
+            );
           })}
         </g>
       );

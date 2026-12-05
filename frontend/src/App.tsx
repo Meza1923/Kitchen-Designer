@@ -19,7 +19,7 @@ import {
   Ruler,
   Undo2,
 } from 'lucide-react';
-import type { ElementCategory, IslandFace, KitchenItem, ProjectData, Room, WallRun } from './types';
+import type { ElementCategory, HandlePosition, IslandFace, KitchenItem, ProjectData, Room, WallRun } from './types';
 import { CATEGORY_LABELS, createIsland, createItem, createProjectData, uid } from './lib/defaults';
 import {
   clampX,
@@ -42,6 +42,7 @@ import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
+import { HANDLE_KIND_LABELS, HANDLE_LABELS, setHandleDefault, type HandleKind } from './lib/handles';
 import { applyAllFixes, changedItem, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
 import { Canvas } from './components/Canvas';
@@ -193,6 +194,12 @@ export default function App() {
     void lang;
     return projectProblems(data);
   }, [data, lang]);
+  /** Handle position `pos` becomes the default for every cabinet of `kind` (#18): their own choices are cleared. */
+  const applyHandleToAll = (kind: HandleKind, pos: HandlePosition) => {
+    setData((d) => setHandleDefault(d, kind, pos));
+    notify('ok', t('Handles of all {kind}: {pos}.', { kind: t(HANDLE_KIND_LABELS[kind]), pos: t(HANDLE_LABELS[pos]) }));
+  };
+
   const silenceProblem = (v: Violation, on: boolean) => {
     const key = violationKey(v);
     setData((d) => {
@@ -804,6 +811,7 @@ export default function App() {
                 zoneId={zoneId}
                 onZone={(itemId, id) => setPickedZone(id ? { itemId, zoneId: id } : null)}
                 onUpdateItem={updateItem}
+                handleDefaults={data.handleDefaults}
               />
             </div>
           )}
@@ -834,6 +842,8 @@ export default function App() {
               onFix={applyFix}
               zoneId={zoneId}
               onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
+              handleDefaults={data.handleDefaults}
+              onHandleDefault={applyHandleToAll}
             />
           ) : (
             <>

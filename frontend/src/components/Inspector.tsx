@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Copy, Lock, Plus, Trash2, Unlock, X } from 'lucide-react';
-import type { FridgeType, KitchenItem, Room, TallZoneConfig, TallZoneType, WallRun } from '../types';
+import type {
+  FridgeType,
+  HandleDefaults,
+  HandlePosition,
+  KitchenItem,
+  Room,
+  TallZoneConfig,
+  TallZoneType,
+  WallRun,
+} from '../types';
+import { defaultHandle, HANDLE_KIND_LABELS, HANDLE_LABELS, handleKind, type HandleKind } from '../lib/handles';
 import { wallDirection } from '../lib/outline';
 import type { Violation } from '../lib/rules';
 import { ProblemsList } from './ProblemsList';
@@ -149,6 +159,49 @@ export function Chips<T extends string | number>({
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Door handle position (#18): the project's default for this kind of cabinet, or the cabinet's own choice, which can
+ * then become the default for all of them.
+ */
+function HandleField({
+  item,
+  defaults,
+  onChange,
+  onDefault,
+}: {
+  item: KitchenItem;
+  defaults?: HandleDefaults;
+  onChange: (patch: Partial<KitchenItem>) => void;
+  onDefault?: (kind: HandleKind, pos: HandlePosition) => void;
+}) {
+  const kind = handleKind(item);
+  if (!kind) return null;
+  const projectDefault = defaultHandle(kind, defaults);
+  const own = item.handlePosition;
+  return (
+    <Field label="Handle">
+      <Chips
+        options={['default', 'top', 'middle', 'bottom'] as ('default' | HandlePosition)[]}
+        value={own ?? 'default'}
+        onChange={(v) => onChange({ handlePosition: v === 'default' ? undefined : v })}
+        render={(v) =>
+          v === 'default'
+            ? t('Default ({pos})', { pos: t(HANDLE_LABELS[projectDefault]).toLowerCase() })
+            : HANDLE_LABELS[v]
+        }
+      />
+      {own && own !== projectDefault && onDefault && (
+        <button className="mt-1 text-xs text-blue-600 hover:underline" onClick={() => onDefault(kind, own)}>
+          {t('Use {pos} for all {kind}', {
+            pos: t(HANDLE_LABELS[own]).toLowerCase(),
+            kind: t(HANDLE_KIND_LABELS[kind]),
+          })}
+        </button>
+      )}
+    </Field>
   );
 }
 
@@ -389,11 +442,20 @@ function TallZones({
             )}
             {z.type === 'door' && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500">{t('Doors')}</span>
+                <span className="text-xs text-slate-500">{t('Front')}</span>
+                {/* Hinged doors (1 or 2) or one lift-up flap (#19). */}
                 <Chips
-                  options={[1, 2] as (1 | 2)[]}
-                  value={z.doorCount ?? 1}
-                  onChange={(n) => patch(z.id, { doorCount: n })}
+                  options={['1', '2', 'flap'] as ('1' | '2' | 'flap')[]}
+                  value={z.flap ? 'flap' : (String(z.doorCount ?? 1) as '1' | '2')}
+                  onChange={(v) =>
+                    patch(
+                      z.id,
+                      v === 'flap'
+                        ? { flap: true, doorCount: undefined }
+                        : { flap: undefined, doorCount: v === '2' ? 2 : 1 },
+                    )
+                  }
+                  render={(v) => (v === 'flap' ? 'Flap' : v === '2' ? t('{n} Doors', { n: 2 }) : '1 Door')}
                 />
               </div>
             )}
@@ -438,6 +500,9 @@ interface Props {
   /** Tall cabinet (#17): the zone picked in the drawing, and picking one here. */
   zoneId?: string | null;
   onZone?: (id: string) => void;
+  /** The project's door handle positions, and making one the default for a kind of cabinet (#18). */
+  handleDefaults?: HandleDefaults;
+  onHandleDefault?: (kind: HandleKind, pos: HandlePosition) => void;
 }
 
 export function Inspector({
@@ -454,6 +519,8 @@ export function Inspector({
   onSilence,
   zoneId,
   onZone,
+  handleDefaults,
+  onHandleDefault,
 }: Props) {
   const [yUnlocked, setYUnlocked] = useState(false);
   useEffect(() => setYUnlocked(false), [item.id]);
@@ -668,6 +735,9 @@ export function Inspector({
                   />
                 </Field>
               )}
+              {item.frontType === 'doors' && (
+                <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
+              )}
               <Field label="Shelves inside">
                 <Chips
                   options={[0, 1, 2, 3, 4, 5]}
@@ -683,7 +753,10 @@ export function Inspector({
       {item.category === 'tall_cabinet' && (
         <Section title={t('Tower zones (box {cm} cm)', { cm: fmt(boxHeight(item)) })}>
           <TallZones item={item} onChange={onChange} zoneId={zoneId} onZone={onZone} />
-          {item.tallZones?.some((z) => z.type === 'door' && z.doorCount !== 2) && (
+          {item.tallZones?.some((z) => z.type === 'door' && !z.flap) && (
+            <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
+          )}
+          {item.tallZones?.some((z) => z.type === 'door' && !z.flap && z.doorCount !== 2) && (
             <Field label="Door hinge side">
               <Chips
                 options={['left', 'right'] as ('left' | 'right')[]}

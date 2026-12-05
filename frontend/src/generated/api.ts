@@ -67,6 +67,18 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HandleDefaults
+         * @description Where door handles sit by default (#18); missing means base top, wall bottom, tower middle.
+         */
+        HandleDefaults: {
+            /** Base */
+            base?: ("top" | "middle" | "bottom") | null;
+            /** Tall */
+            tall?: ("top" | "middle" | "bottom") | null;
+            /** Upper */
+            upper?: ("top" | "middle" | "bottom") | null;
+        };
         /** KitchenItem */
         KitchenItem: {
             /** Burnercount */
@@ -107,6 +119,8 @@ export interface components {
              * @enum {string}
              */
             frontType: "doors" | "drawers" | "open";
+            /** Handleposition */
+            handlePosition?: ("top" | "middle" | "bottom") | null;
             /** Hasfaucet */
             hasFaucet?: boolean | null;
             /**
@@ -164,6 +178,7 @@ export interface components {
         "ProjectData-Input": {
             /** Activewallid */
             activeWallId: string;
+            handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
             /** Silenced */
             silenced?: string[] | null;
@@ -174,6 +189,7 @@ export interface components {
         "ProjectData-Output": {
             /** Activewallid */
             activeWallId: string;
+            handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
             /** Silenced */
             silenced?: string[] | null;
@@ -248,6 +264,8 @@ export interface components {
             doorCount?: (1 | 2) | null;
             /** Drawercount */
             drawerCount?: number | null;
+            /** Flap */
+            flap?: boolean | null;
             /** Heightcm */
             heightCm?: number | null;
             /** Heightpct */

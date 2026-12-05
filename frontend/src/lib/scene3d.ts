@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { KitchenItem, ProjectData, WallRun } from '../types';
+import type { HandleDefaults, HandlePosition, KitchenItem, ProjectData, WallRun } from '../types';
+import { handleAt } from './handles';
 import {
   boxHeight,
   computeCountertops,
@@ -231,12 +232,20 @@ interface Panel {
   window?: { fa0: number; fa1: number; fy0: number; fy1: number };
   /** Built-in appliance front instead of a cabinet panel (#12). */
   appliance?: 'oven' | 'microwave' | 'coffee';
-  handle?: 'top' | 'bottom' | 'middle' | 'drawer';
+  /** Door handles (#18) by position; drawers and flaps (#19) get a horizontal bar near their top / bottom edge. */
+  handle?: HandlePosition | 'drawer' | 'flap';
   hinge?: 'left' | 'right';
 }
 
 /** Front panels (doors / drawers / zones) of a cabinet box spanning a0..a1 × y0..y1. */
-function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: number): Panel[] {
+function frontPanels(
+  item: KitchenItem,
+  a0: number,
+  a1: number,
+  y0: number,
+  y1: number,
+  handles?: HandleDefaults,
+): Panel[] {
   const g = GAP;
   const doors = (count: number, handle: Panel['handle'], ya = y0, yb = y1, hinge: Panel['hinge'] = 'left'): Panel[] =>
     count === 2
@@ -265,7 +274,7 @@ function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: 
           item.drawerSplitPcts.length === item.drawerCount ? item.drawerSplitPcts : Array(item.drawerCount).fill(1);
         return drawers(pcts);
       }
-      return doors(item.doorCount, item.category === 'upper_cabinet' ? 'bottom' : 'top');
+      return doors(item.doorCount, handleAt(item, handles));
     case 'tall_cabinet': {
       const zones = item.tallZones ?? [];
       const heights = zoneHeights(item);
@@ -280,7 +289,8 @@ function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: 
           case 'drawers':
             return drawers(Array(Math.max(1, z.drawerCount ?? 3)).fill(1), ya, yb);
           case 'door':
-            return doors(z.doorCount ?? 1, 'middle', ya, yb, item.doorHinge ?? 'left');
+            if (z.flap) return [{ a0: a0 + g, a1: a1 - g, y0: ya + g, y1: yb - g, handle: 'flap' }];
+            return doors(z.doorCount ?? 1, handleAt(item, handles), ya, yb, item.doorHinge ?? 'left');
           case 'oven':
           case 'microwave':
           case 'coffee':
@@ -319,9 +329,9 @@ function addPanels(
       b.box(group, wr, p.y0 + h * p.window.fy0, p.y0 + h * p.window.fy1, C.dark, { item, run, edges: false });
     }
     if (!p.handle) continue;
-    if (p.handle === 'drawer') {
+    if (p.handle === 'drawer' || p.handle === 'flap') {
       const hw = Math.min(w * 0.4, 30);
-      const cy = p.y1 - Math.min(h / 2, 6);
+      const cy = p.handle === 'flap' ? p.y0 + Math.min(h / 2, 6) : p.y1 - Math.min(h / 2, 6);
       b.box(
         group,
         localRect(f, p.a0 + (w - hw) / 2, p.a0 + (w + hw) / 2, depth, depth + 2),
@@ -473,6 +483,7 @@ function addItem(
   run: WallRun,
   item: KitchenItem,
   counterThickness: number,
+  handles?: HandleDefaults,
 ) {
   const a0 = item.x;
   const a1 = item.x + item.width;
@@ -507,7 +518,7 @@ function addItem(
       }
       const isCorner = item.category === 'corner_blocker';
       b.box(group, localRect(f, a0, a1, 0, isCorner ? d : d - FRONT), y0 + tk, y1, isCorner ? C.hatch : C.carcass, o);
-      addPanels(b, group, f, d, item, run, frontPanels(item, a0, a1, y0 + tk, y0 + tk + boxHeight(item)));
+      addPanels(b, group, f, d, item, run, frontPanels(item, a0, a1, y0 + tk, y0 + tk + boxHeight(item), handles));
       return;
     }
     case 'end_panel':
@@ -1048,7 +1059,7 @@ export function buildKitchen(
     const group = new THREE.Group();
     for (const item of run.items) {
       if (isWallMounted(item.category) || isJoint(item) || item.category === 'stool') continue;
-      addItem(b, group, f, run, item, run.countertopThicknessCm);
+      addItem(b, group, f, run, item, run.countertopThicknessCm, data.handleDefaults);
     }
     // Islands get one countertop over all their sides (below); walls one per run of units.
     if (run.kind !== 'island') {
