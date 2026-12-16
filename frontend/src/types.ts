@@ -135,6 +135,9 @@ export interface WallRun {
   widthCm: number; // run length; for walls derived from the room
   heightCm: number; // ceiling height, synced from the room
   countertopThicknessCm: number; // Default 3
+  // Walls only (#23): floor units and counter appliances stand this far from the wall (cm), the countertop reaches
+  // back to the wall, and fridges, wall cabinets and sockets stay on it. Missing means 0.
+  wallOffsetCm?: number;
   items: KitchenItem[];
 
   // Islands (#15): side A holds the countertop — top-left in plan (cm), length (widthCm), depth and rotation.

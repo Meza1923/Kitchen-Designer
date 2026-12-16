@@ -343,6 +343,8 @@ export interface components {
             segment?: number | null;
             /** Side */
             side?: ("north" | "east" | "south" | "west") | null;
+            /** Walloffsetcm */
+            wallOffsetCm?: number | null;
             /**
              * Widthcm
              * @default 400
@@ -399,6 +401,8 @@ export interface components {
             segment?: number | null;
             /** Side */
             side?: ("north" | "east" | "south" | "west") | null;
+            /** Walloffsetcm */
+            wallOffsetCm?: number | null;
             /**
              * Widthcm
              * @default 400

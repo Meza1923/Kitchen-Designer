@@ -1,7 +1,7 @@
 /** Rule system types and the helpers rules share (naming, corners, opening reach, hinge edges, thresholds). */
 import type { KitchenItem, ProjectData, WallRun } from '../../types';
 import { CATEGORY_LABELS } from '../defaults';
-import { carriesCountertop, fmt, fridgeDoors, layerOf } from '../geometry';
+import { backOffset, carriesCountertop, fmt, fridgeDoors, layerOf } from '../geometry';
 import { runEnds, WALL_THICKNESS_CM, type Rect } from '../plan';
 import { runName, t } from '../i18n';
 
@@ -170,7 +170,9 @@ export function cornerGhosts(data: ProjectData, run: WallRun): CornerGhost[] {
             neighbourDist(c, i) < 1,
         )
         .map((i): CornerGhost => {
-          const [x0, x1] = c.end === 'start' ? [c.pos, c.pos + i.depth] : [c.pos - i.depth, c.pos];
+          // A neighbour standing off its wall (#23) starts that far from the corner along this run.
+          const b = backOffset(c.neighbour, i);
+          const [x0, x1] = c.end === 'start' ? [c.pos + b, c.pos + b + i.depth] : [c.pos - b - i.depth, c.pos - b];
           return {
             x0: Math.max(0, x0),
             x1: Math.min(run.widthCm, x1),
@@ -189,7 +191,8 @@ export function cornerGhosts(data: ProjectData, run: WallRun): CornerGhost[] {
 export const cornerUnits = (c: Corner) => floorUnits(c.neighbour).filter((i) => neighbourDist(c, i) < 1);
 
 /** How far the neighbour's corner units reach out of the corner along this run; 0 when the corner is free. */
-export const cornerDepth = (c: Corner) => Math.max(0, ...cornerUnits(c).map((i) => i.depth));
+export const cornerDepth = (c: Corner) =>
+  Math.max(0, ...cornerUnits(c).map((i) => backOffset(c.neighbour, i) + i.depth));
 
 /** Fronts that pull straight out (drawers, oven doors). */
 export const isPullOut = (i: KitchenItem) =>

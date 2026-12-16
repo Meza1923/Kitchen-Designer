@@ -17,6 +17,7 @@ import {
 import { zoneHeights } from './tower';
 import {
   countertopRects,
+  itemFrame,
   islandRect,
   endProfiles,
   islandTop,
@@ -1172,7 +1173,8 @@ export function buildKitchen(
     const group = new THREE.Group();
     for (const item of run.items) {
       if (isWallMounted(item.category) || isJoint(item) || item.category === 'stool') continue;
-      addItem(b, group, f, run, item, run.countertopThicknessCm, data.handleDefaults);
+      // Floor units and counter appliances stand off the wall with their run (#23).
+      addItem(b, group, itemFrame(f, run, item), run, item, run.countertopThicknessCm, data.handleDefaults);
     }
     // Islands get one countertop over all their sides (below); walls one per run of units.
     if (run.kind !== 'island') {

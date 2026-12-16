@@ -28,22 +28,25 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 | 20 | Symmetry panel: what doesn't line up, with a repair button for each | Medium | Done |
 | 21 | Vegetable storage: lattice (ventilated) drawers and cupboard doors | Small–Medium | Done |
 | 22 | Hinge side (left / right) for one-door base and wall cabinets | Small | Done |
+| 23 | Distance from the wall: cabinets stand off the wall so the fridge lines up | Medium | Done |
 
 ## Active details
 
-### #22 Hinge side of one-door cabinets
+### #23 Distance from the wall
 
-- **What:** choose whether a one-door base or wall cabinet opens from the left or the right (owner, 2026-12-16).
-- **Done when:** the Inspector offers Left / Right for one-door base and wall cabinets; the elevation, PDF/PNG and 3D show the door hinged on that side; the schedule names it.
+- **What:** pull a wall's cabinets away from the wall (typically 10 cm) with a deeper countertop, so a deep fridge standing against the wall lines up with the cabinet fronts and looks built in (owner, 2026-12-16).
+- **Decided (owner, 2026-12-16):** one setting per wall; the fridge stays against the wall; tall towers move forward with the base cabinets. Wall cabinets, hood and sockets stay on the wall.
+- **Done when:** the wall bar has the setting; plan, 3D and PDF show the cabinets off the wall with the countertop reaching back to it; rules measure from the new fronts; the fridge shows how its front compares with the cabinet fronts.
 
-### Handoff: #22 (branch `feat/22-cabinet-hinge-side`)
+### Handoff: #23 (branch `feat/23-wall-offset`)
 
-- **Data:** reuses `KitchenItem.doorHinge` (already used by doors, towers and top/bottom fridges; already in the backend schema and generated types). Missing means left, so existing projects look the same as before.
-- **Inspector (Cabinet Fronts):** **Door hinge side: Left / Right**, shown for base and wall cabinets with Doors and 1 Door. Two-door cabinets keep one door hinged on each side.
-- **Drawing:** elevation and PDF/PNG: the dashed opening mark points to the hinge side and the handle moves to the other side (also for lattice vegetable doors, #21). 3D: the handle follows. Schedule: "1 door, hinge right" (Hebrew added).
-- **How to check:** add a base cabinet → Inspector → Door hinge side → Right; look at the elevation, 3D and Print / PDF. Repeat with a wall cabinet.
-- **Checked:** all checks (245 frontend tests, 4 new in `lib/hingeSide.test.tsx`; 12 backend tests). In the isolated app: Left / Right on a base cabinet, elevation and 3D (screenshots).
-- **Known limits:** the plan doesn't draw cabinet door swings, and the corner hinge rule R2 still checks only towers and fridges (unchanged behaviour). The 3D side panel doesn't offer the hinge choice.
+- **Data:** `WallRun.wallOffsetCm` (walls only, 0–50, missing = 0); backend schema and generated types updated.
+- **Geometry:** `wallOffset`, `standsOff`, `backOffset`, `cabinetFront`, `fridgeFrontDiff` in `lib/geometry.ts`; `shiftFrame`, `itemFrame`, `runItemRect` in `lib/plan.ts`. Floor units (except the fridge) and counter appliances are drawn in a frame moved out by the offset, so the plan, 3D and plan clash checks follow without changes to each shape. The countertop depth is offset + deepest unit + 2 cm, from the wall.
+- **Rules:** corner depth (R1, R2, R3, R14 etc.), corner side views in the elevation, R3, R4 aisles, R5 door sweep, R17 triangle, R18 and the island aisle distances measure from the moved fronts.
+- **UI:** wall bar → **From wall** (cm, applies on Enter / leaving the field, tooltip explains it). Inspector → Fridge → **Front**: "Flush with / Sticks out X cm past / Sits back X cm from the cabinet fronts", and, when it sticks out, a one-click **Line up: cabinets X cm from the wall** button that sets the wall's From wall (one undo step). Plan (and PDF): a "10 cm gap behind the cabinets" label in the gap behind the run's cabinets. Hebrew added.
+- **How to check:** a fridge and two base cabinets on Wall A → the fridge says "Sticks out 5 cm" → click **Line up** → From wall becomes 5, the fridge says "Flush" and the plan labels the 5 cm gap → set From wall to 10 → plan: cabinets 10 cm off the wall, countertop to the wall, wall cabinet and fridge still on it; fridge says "Sits back 5 cm"; look at 3D and Print / PDF.
+- **Checked:** all checks (253 frontend tests, 8 new in `lib/wallOffset.test.ts` and `lib/wallOffsetUi.test.tsx`; 12 backend tests). In the isolated app: plan and 3D with From wall 10, the fridge note, Line up (5 cm, then flush) and the plan gap label, and the value saved and read back from the backend.
+- **Known limits:** walls only (not partitions or islands); the elevation (a front view) doesn't show the offset; the PDF run summary doesn't list it; the gap label is small at narrow gaps and hidden when it can't fit.
 
 ## Known limits from finished features
 
@@ -59,6 +62,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - **#18–#19:** hinged-door handles are always vertical (no horizontal handles or handle-less fronts); a flap is one front across the tower's width; the 3D panel doesn't offer the handle choice.
 - **#20:** sinks aren't centred under windows; wall vs base cabinet edges aren't compared; symmetry findings can't be silenced.
 - **#21:** base cabinets only (not tower zones or wall cabinets); no catalog shortcut ("Vegetable drawer" element).
+- **#22:** the plan doesn't draw cabinet door swings; R2 still checks only towers and fridges; the 3D side panel doesn't offer the hinge choice.
 - **Room resize (#14):** growing the room leaves units in place; confirmation uses the browser's dialog.
 
 ## Change log
@@ -79,4 +83,8 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-05: #21 Done (merged to `main`).
 - 2026-12-16: Added #22 (hinge side for one-door cabinets, owner request); built on `feat/22-cabinet-hinge-side`, in review.
 - 2026-12-16: #22 Done (owner check passed; merged to `main`).
+- 2026-12-16: Added #23 (distance from the wall) with the owner's decisions; built on `feat/23-wall-offset`, in review.
+- 2026-12-16: #23 extended (owner request): one-click Line up on the fridge and a gap label in the plan.
+- 2026-12-16: #23 Done (owner approved; merged to `main`).
 - 2026-12-16: Pruned finished details and handoff for merged #21 (known limits carried over).
+- 2026-12-16: Pruned finished details and handoff for merged #22 (known limits carried over).
