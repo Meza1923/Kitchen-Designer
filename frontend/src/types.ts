@@ -101,7 +101,8 @@ export interface KitchenItem {
   fridgeType?: FridgeType;
 
   // For 'door': hinge side as seen from inside the room, and swing direction.
-  // doorHinge also sets the hinge of a tall cabinet's door zones, and of a top/bottom (single-door) fridge.
+  // doorHinge also sets the hinge of a tall cabinet's door zones, of a top/bottom (single-door) fridge,
+  // and of a one-door base or wall cabinet (#22). Missing means left.
   doorHinge?: 'left' | 'right';
   doorSwing?: 'in' | 'out';
 

@@ -306,7 +306,7 @@ function CabinetFronts({
   }
   return (
     <g>
-      <Door b={b} hinge="left" handleAt={handle} lattice={veg ? scale : undefined} />
+      <Door b={b} hinge={item.doorHinge ?? 'left'} handleAt={handle} lattice={veg ? scale : undefined} />
       {!veg && <Shelves b={b} count={shelves} hidden />}
     </g>
   );

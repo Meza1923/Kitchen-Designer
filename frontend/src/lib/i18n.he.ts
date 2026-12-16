@@ -17,7 +17,7 @@ export const HE: Record<string, string> = {
   '1 Door': 'דלת אחת',
   '1 Thin + 2 Deep (20/40/40)': '1 צרה + 2 עמוקות (20/40/40)',
   '1 bowl': 'קערה אחת',
-  '1 door': 'דלת אחת',
+  '1 door, hinge {side}': 'דלת אחת, צירים ב{side}',
   '1 shelf': 'מדף אחד',
   '16A': '16A',
   '16A dedicated': '16A ייעודי',
