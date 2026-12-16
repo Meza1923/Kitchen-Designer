@@ -4,18 +4,26 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Maximize } from 'lucide-react';
 import type { ProjectData } from '../types';
-import { buildKitchen, disposeTree, type WallMeta } from '../lib/scene3d';
+import { buildKitchen, disposeTree, type PickedPart, type WallMeta } from '../lib/scene3d';
+import type { Area } from '../lib/colours';
 import { t } from '../lib/i18n';
 
 interface Props {
   data: ProjectData;
   selectedId: string | null;
-  /** Called with the clicked item, or null when clicking anything else. */
-  onPick: (runId: string | null, itemId: string | null) => void;
+  /**
+   * Called with the clicked item, or null when clicking anything else. `extra` tells which front of it was hit, or
+   * which painted area (countertop, floor) when no item was (#24).
+   */
+  onPick: (runId: string | null, itemId: string | null, extra?: { part?: number; area?: Area }) => void;
+  /** The front picked in the Colours mode, outlined (#24). */
+  picked?: PickedPart | null;
+  /** Replaces the help line at the bottom. */
+  hint?: string;
 }
 
 /** Orbit-only shaded 3D view of the whole kitchen. */
-export default function Scene3D({ data, selectedId, onPick }: Props) {
+export default function Scene3D({ data, selectedId, onPick, picked = null, hint }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const ctx = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -118,7 +126,7 @@ export default function Scene3D({ data, selectedId, onPick }: Props) {
         ? raycaster.intersectObjects(model.children, true).find((h) => h.object.visible && isVisible(h.object))
         : undefined;
       const ud = hit?.object.userData ?? {};
-      onPickRef.current(ud.runId ?? null, ud.itemId ?? null);
+      onPickRef.current(ud.runId ?? null, ud.itemId ?? null, { part: ud.part, area: ud.area });
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
@@ -148,9 +156,9 @@ export default function Scene3D({ data, selectedId, onPick }: Props) {
       c.scene.remove(c.model);
       disposeTree(c.model);
     }
-    c.model = buildKitchen(data, selectedId, c.envMap);
+    c.model = buildKitchen(data, selectedId, c.envMap, picked);
     c.scene.add(c.model);
-  }, [data, selectedId]);
+  }, [data, selectedId, picked]);
 
   // Re-frame the camera when the room size changes.
   useEffect(() => ctx.current?.resetView(), [roomKey]);
@@ -167,7 +175,7 @@ export default function Scene3D({ data, selectedId, onPick }: Props) {
       </button>
       <div className="pointer-events-none absolute bottom-3 left-3 rounded bg-white/90 px-2 py-1 font-mono text-[11px] text-slate-500 shadow-sm">
         <span className="font-semibold text-slate-700">{t('3D')}</span> ·{' '}
-        {t('drag to orbit · right-drag to pan · scroll to zoom · click a cabinet to change its fronts')}
+        {hint ?? t('drag to orbit · right-drag to pan · scroll to zoom · click a cabinet to change its fronts')}
       </div>
     </div>
   );

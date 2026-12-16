@@ -113,6 +113,7 @@ export interface components {
             drawerSplitPcts?: number[];
             /** Fridgetype */
             fridgeType?: ("side_by_side" | "french_door" | "top_bottom") | null;
+            frontColour?: components["schemas"]["Paint"] | null;
             /**
              * Fronttype
              * @default doors
@@ -136,6 +137,10 @@ export interface components {
             label?: string | null;
             /** Nocountertop */
             noCountertop?: boolean | null;
+            /** Partcolours */
+            partColours?: {
+                [key: string]: components["schemas"]["Paint"];
+            } | null;
             /** Shelfcount */
             shelfCount?: number | null;
             /** Sinkbowls */
@@ -162,12 +167,31 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * Paint
+         * @description A flat colour (#24): hex "#rrggbb", matte (default) or gloss.
+         */
+        Paint: {
+            /** Finish */
+            finish?: ("matte" | "gloss") | null;
+            /** Hex */
+            hex: string;
+        };
         /** PlanPoint */
         PlanPoint: {
             /** X */
             x: number;
             /** Y */
             y: number;
+        };
+        /**
+         * ProjectColours
+         * @description The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.
+         */
+        ProjectColours: {
+            cabinets?: components["schemas"]["Paint"] | null;
+            countertop?: components["schemas"]["Paint"] | null;
+            floor?: components["schemas"]["Paint"] | null;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -182,6 +206,7 @@ export interface components {
         "ProjectData-Input": {
             /** Activewallid */
             activeWallId: string;
+            colours?: components["schemas"]["ProjectColours"] | null;
             handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
             /** Silenced */
@@ -193,6 +218,7 @@ export interface components {
         "ProjectData-Output": {
             /** Activewallid */
             activeWallId: string;
+            colours?: components["schemas"]["ProjectColours"] | null;
             handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
             /** Silenced */

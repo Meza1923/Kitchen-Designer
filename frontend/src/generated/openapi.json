@@ -227,6 +227,16 @@
             ],
             "title": "Fridgetype"
           },
+          "frontColour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frontType": {
             "default": "doors",
             "enum": [
@@ -298,6 +308,20 @@
               }
             ],
             "title": "Nocountertop"
+          },
+          "partColours": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Paint"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partcolours"
           },
           "shelfCount": {
             "anyOf": [
@@ -427,6 +451,36 @@
         "title": "KitchenItem",
         "type": "object"
       },
+      "Paint": {
+        "description": "A flat colour (#24): hex \"#rrggbb\", matte (default) or gloss.",
+        "properties": {
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "matte",
+                  "gloss"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "hex": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Hex",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hex"
+        ],
+        "title": "Paint",
+        "type": "object"
+      },
       "PlanPoint": {
         "properties": {
           "x": {
@@ -443,6 +497,43 @@
           "y"
         ],
         "title": "PlanPoint",
+        "type": "object"
+      },
+      "ProjectColours": {
+        "description": "The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.",
+        "properties": {
+          "cabinets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countertop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProjectColours",
         "type": "object"
       },
       "ProjectCreate": {
@@ -473,6 +564,16 @@
           "activeWallId": {
             "title": "Activewallid",
             "type": "string"
+          },
+          "colours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectColours"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "handleDefaults": {
             "anyOf": [
@@ -528,6 +629,16 @@
           "activeWallId": {
             "title": "Activewallid",
             "type": "string"
+          },
+          "colours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectColours"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "handleDefaults": {
             "anyOf": [

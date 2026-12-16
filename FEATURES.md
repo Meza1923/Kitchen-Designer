@@ -29,30 +29,25 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 | 21 | Vegetable storage: lattice (ventilated) drawers and cupboard doors | Small–Medium | Done |
 | 22 | Hinge side (left / right) for one-door base and wall cabinets | Small | Done |
 | 23 | Distance from the wall: cabinets stand off the wall so the fridge lines up | Medium | Done |
+| 24 | Colours: paint the countertop, cabinet fronts (each door / drawer) and floor in a separate colour space | Large | Done |
 
 ## Active details
 
-### #23 Distance from the wall
+### #24 Colours
 
-- **What:** pull a wall's cabinets away from the wall (typically 10 cm) with a deeper countertop, so a deep fridge standing against the wall lines up with the cabinet fronts and looks built in (owner, 2026-12-16).
-- **Decided (owner, 2026-12-16):** one setting per wall; the fridge stays against the wall; tall towers move forward with the base cabinets. Wall cabinets, hood and sockets stay on the wall.
-- **Done when:** the wall bar has the setting; plan, 3D and PDF show the cabinets off the wall with the countertop reaching back to it; rules measure from the new fronts; the fridge shows how its front compares with the cabinet fronts.
+- **What (owner, 2026-12-16):** design the kitchen's colours in a space of its own, next to the existing structure design. Paintable: the **countertop**, **cabinets and drawers** (one colour for all fronts by default, but every part can be changed on its own), and the **floor**.
+- **Decided (owner, 2026-12-16, answers to Q8–Q11 in chat):** colours show in **3D only** (plan, elevation and PDF stay technical drawings); **one colour for all the cabinets** (owner, later on 2026-12-16: no separate base / wall / tower colours), overridable **per cabinet** and **per single door / drawer**; **flat colours** (a kitchen palette plus a free colour picker, matte or gloss), textures later; a **Structure / Colours switch** in the header, Colours mode showing a large 3D view where a click picks the part to paint, with a colour panel on the right.
+- **Done when:** in Colours mode the countertop, the floor, all the cabinets together, any cabinet and any single door / drawer can be painted from the panel or by clicking them in 3D; colours are saved with the project, undoable, and shown in the normal 3D view; Structure mode is unchanged.
 
-### Handoff: #23 follow-up (branch `feat/23-wall-offset-pdf`)
+### Handoff: #24 (branch `feat/24-colours`)
 
-- **What changed:** every wall with a From wall distance is named in the exports as "cabinets 10 cm from the wall" (Hebrew added): Print/PDF floor plan header (`planMeta`) and that wall's elevation header (`elevationMeta`); the elevation PNG header; and the plan PNG's run summary (`runSummaryRows`). Review finding R28: the PDF has had no summary table since #27, so the first version only reached the PNG.
-- **How to check:** set From wall on a wall → Print / PDF → the line under "Floor Plan" and under that wall's title.
-- **Checked:** all checks (257 frontend tests, 3 new in `lib/wallOffset.test.ts`, one runs `printPdf` with a stubbed window and checks the written HTML; 12 backend tests). Not opened in the browser's print dialog.
-
-### Handoff: #23 (branch `feat/23-wall-offset`)
-
-- **Data:** `WallRun.wallOffsetCm` (walls only, 0–50, missing = 0); backend schema and generated types updated.
-- **Geometry:** `wallOffset`, `standsOff`, `backOffset`, `cabinetFront`, `fridgeFrontDiff` in `lib/geometry.ts`; `shiftFrame`, `itemFrame`, `runItemRect` in `lib/plan.ts`. Floor units (except the fridge) and counter appliances are drawn in a frame moved out by the offset, so the plan, 3D and plan clash checks follow without changes to each shape. The countertop depth is offset + deepest unit + 2 cm, from the wall.
-- **Rules:** corner depth (R1, R2, R3, R14 etc.), corner side views in the elevation, R3, R4 aisles, R5 door sweep, R17 triangle, R18 and the island aisle distances measure from the moved fronts.
-- **UI:** wall bar → **From wall** (cm, applies on Enter / leaving the field, tooltip explains it). Inspector → Fridge → **Front**: "Flush with / Sticks out X cm past / Sits back X cm from the cabinet fronts", and, when it sticks out, a one-click **Line up: cabinets X cm from the wall** button that sets the wall's From wall (one undo step). Plan (and PDF): a "10 cm gap behind the cabinets" label in the gap behind the run's cabinets. Hebrew added.
-- **How to check:** a fridge and two base cabinets on Wall A → the fridge says "Sticks out 5 cm" → click **Line up** → From wall becomes 5, the fridge says "Flush" and the plan labels the 5 cm gap → set From wall to 10 → plan: cabinets 10 cm off the wall, countertop to the wall, wall cabinet and fridge still on it; fridge says "Sits back 5 cm"; look at 3D and Print / PDF.
-- **Checked:** all checks (253 frontend tests, 8 new in `lib/wallOffset.test.ts` and `lib/wallOffsetUi.test.tsx`; 12 backend tests). In the isolated app: plan and 3D with From wall 10, the fridge note, Line up (5 cm, then flush) and the plan gap label, and the value saved and read back from the backend.
-- **Known limits:** walls only (not partitions or islands); the elevation (a front view) doesn't show the offset; the PDF run summary doesn't list it; the gap label is small at narrow gaps and hidden when it can't fit.
+- **Data:** `Paint` (`hex`, `finish` matte / gloss), `ProjectData.colours` (countertop, floor, cabinets), `KitchenItem.frontColour` (whole cabinet) and `partColours` (single fronts by their `frontPanels` index); backend schema (hex validated) and generated types updated. Missing values mean the old look, so existing projects are unchanged.
+- **Rules (`lib/colours.ts`):** a front takes its own colour → the cabinet's → the colour of all cabinets (`isPaintable` says which elements take it) → white. `frontParts` lists a cabinet's paintable fronts (tower appliance fronts are skipped). `frontPanels` moved to `lib/fronts.ts` so the panel can use it without loading three.js.
+- **3D (`lib/scene3d.ts`):** fronts, cabinet sides, open-cabinet boards, fillers, end panels, wall shelves, the countertop (walls and islands, waterfalls) and the floor use the colours; gloss is smoother and reflects the room. Every front mesh carries its index, countertops and the floor an `area`, for picking; the picked front gets an amber outline.
+- **Colours mode (`App.tsx`, `components/ColoursPanel.tsx`):** header **Structure / Colours** switch. Colours mode hides the catalog, wall bar and view switcher and shows the 3D view with the colour panel: the picked cabinet (Whole cabinet, or one door / drawer via the chips or by clicking it in 3D; reset to the cabinet / kind colour; "clear" for fronts with their own colour) and **Kitchen colours** (countertop, floor, all cabinets), each with 16 swatches, a free colour picker and Matte / Gloss. Painting the whole cabinet repaints all its fronts. All edits are undoable. Hebrew added.
+- **How to check:** add a tower, two base cabinets (one with drawers) and a wall cabinet → **Colours** → All cabinets: Sage green; Countertop: Black + Gloss; Floor: Oak → click the middle drawer in 3D and pick Terracotta → Undo / Redo → **Structure**: the plan and elevation stay black-and-white; the 3D view shows the colours.
+- **Checked:** all checks (262 frontend tests, 5 new in `lib/colours.test.ts`, including one that builds the 3D model and checks the painted materials and picking tags; 12 backend tests). In the isolated app: the steps above (screenshots), undo / redo of a drawer colour, and the colours saved and read back from the backend.
+- **Known limits:** flat colours only (no wood / marble textures yet); plinths, handles, walls, appliances (including a visible dishwasher) and corner blockers aren't paintable (review R29); colours don't appear in the plan, elevation or PDF (decision 28); there is no "reset all cabinet colours" button.
 
 ## Known limits from finished features
 
@@ -69,6 +64,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - **#20:** sinks aren't centred under windows; wall vs base cabinet edges aren't compared; symmetry findings can't be silenced.
 - **#21:** base cabinets only (not tower zones or wall cabinets); no catalog shortcut ("Vegetable drawer" element).
 - **#22:** the plan doesn't draw cabinet door swings; R2 still checks only towers and fridges; the 3D side panel doesn't offer the hinge choice.
+- **#23:** walls only (not partitions or islands); the elevation (a front view) doesn't show the offset; the gap label is small at narrow gaps and hidden when it can't fit.
 - **Room resize (#14):** growing the room leaves units in place; confirmation uses the browser's dialog.
 
 ## Change log
@@ -94,5 +90,11 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-16: #23 Done (owner approved; merged to `main`).
 - 2026-12-16: #23 follow-up on `feat/23-wall-offset-pdf`: the PDF names each wall's distance from the wall (review finding R28); in review.
 - 2026-12-16: #23 follow-up Done (owner approved; merged to `main`).
+- 2026-12-16: Added #24 (colours, owner request); questions Q8–Q11 awaiting the owner.
+- 2026-12-16: Owner answered Q8–Q11 in chat (all developer recommendations); building on `feat/24-colours`.
+- 2026-12-16: #24 built on `feat/24-colours`; in review.
+- 2026-12-16: #24 changed (owner): one colour for all cabinets instead of separate base / wall / tower colours; per cabinet and per door / drawer stay.
+- 2026-12-16: #24 Done (owner approved; merged to `main`).
 - 2026-12-16: Pruned finished details and handoff for merged #21 (known limits carried over).
 - 2026-12-16: Pruned finished details and handoff for merged #22 (known limits carried over).
+- 2026-12-16: Pruned finished details and handoffs for merged #23 and #23 follow-up (known limits carried over).
