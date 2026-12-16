@@ -27,24 +27,23 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 | 19 | Lift-up flap door in the tall tower | Small–Medium | Done |
 | 20 | Symmetry panel: what doesn't line up, with a repair button for each | Medium | Done |
 | 21 | Vegetable storage: lattice (ventilated) drawers and cupboard doors | Small–Medium | Done |
+| 22 | Hinge side (left / right) for one-door base and wall cabinets | Small | Done |
 
 ## Active details
 
-### #21 Vegetable storage
+### #22 Hinge side of one-door cabinets
 
-- **What:** a drawer or cupboard made for onions, potatoes and other produce that needs air.
-- **Decided (owner, 2026-12-05):** on base cabinets only: a door cupboard's doors, and any drawer of a drawer cabinet, can have a ventilated lattice front. A warning when it stands next to heat. **Look (owner, 2026-12-05, from a reference photo):** a solid front frame with the handle on the top rail and a **diamond lattice (trellis) panel** set into it. Two earlier looks were rejected as unrealistic: vent slots with dashed baskets, and open wire baskets.
-- **Done when:** the Inspector offers it; the elevation, PDF and 3D show it; the warning appears next to an oven, dishwasher or under the cooktop.
+- **What:** choose whether a one-door base or wall cabinet opens from the left or the right (owner, 2026-12-16).
+- **Done when:** the Inspector offers Left / Right for one-door base and wall cabinets; the elevation, PDF/PNG and 3D show the door hinged on that side; the schedule names it.
 
-### Handoff: #21 (branch `feat/21-vegetable-storage`)
+### Handoff: #22 (branch `feat/22-cabinet-hinge-side`)
 
-- **Data:** `KitchenItem.ventilated` (door cupboards) and `ventDrawers` (drawer indexes, 0 = top); backend schema and generated types updated. Helpers `isVegStorage`, `ventDrawers` in `lib/geometry.ts` (drawers that no longer exist after reducing the drawer count are ignored).
-- **Inspector (Cabinet Fronts, base cabinets):** doors → **Vegetable storage: Lattice doors (ventilated)**; drawers → **Vegetable drawers (lattice front)**, one toggle per drawer (1 = top). Shelves inside are hidden for lattice doors (the lattice is drawn over them).
-- **Drawing:** each lattice front has a 5 cm frame, a wider top rail with the handle, and a diamond lattice (slats every 3 cm, computed already cut to the opening so no SVG clipPath/id is needed: `latticeSlats`, `lib/lattice.ts`; review finding R26); lattice doors drop the dashed opening marks. Same in the PDF/PNG. In 3D (`latticeFront`, `Builder.lattice`): frame rails, a dark inside behind, and a lattice panel from a small repeating canvas texture with the holes cut out. Export: "lattice doors (vegetables)" / "lattice vegetable drawer(s) 3".
-- **Rule R20 (warning, can be silenced):** vegetable storage touching an under-counter oven, a dishwasher or an oven tower, or under a cooktop.
-- **How to check:** a base cabinet with doors next to a dishwasher → tick Vegetable storage → the vents, baskets and the VEG STORAGE BY HEAT warning; a drawer cabinet → toggle drawer 3.
-- **Checked:** all checks (239 frontend tests, 3 new in `lib/vegStorage.test.ts`; backend tests). In the isolated app (test project via the API): lattice cupboard doors and a lattice bottom drawer in the elevation and close up in 3D, compared with the owner's reference photo; the R20 warning on both cabinets beside the dishwasher.
-- **Known limits:** base cabinets only (not tower zones or wall cabinets); no catalog shortcut ("Vegetable drawer" element).
+- **Data:** reuses `KitchenItem.doorHinge` (already used by doors, towers and top/bottom fridges; already in the backend schema and generated types). Missing means left, so existing projects look the same as before.
+- **Inspector (Cabinet Fronts):** **Door hinge side: Left / Right**, shown for base and wall cabinets with Doors and 1 Door. Two-door cabinets keep one door hinged on each side.
+- **Drawing:** elevation and PDF/PNG: the dashed opening mark points to the hinge side and the handle moves to the other side (also for lattice vegetable doors, #21). 3D: the handle follows. Schedule: "1 door, hinge right" (Hebrew added).
+- **How to check:** add a base cabinet → Inspector → Door hinge side → Right; look at the elevation, 3D and Print / PDF. Repeat with a wall cabinet.
+- **Checked:** all checks (245 frontend tests, 4 new in `lib/hingeSide.test.tsx`; 12 backend tests). In the isolated app: Left / Right on a base cabinet, elevation and 3D (screenshots).
+- **Known limits:** the plan doesn't draw cabinet door swings, and the corner hinge rule R2 still checks only towers and fridges (unchanged behaviour). The 3D side panel doesn't offer the hinge choice.
 
 ## Known limits from finished features
 
@@ -59,6 +58,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - **#17:** no integrated-fridge zone; tower shelves aren't drawn in 3D; dragging zone grips and clicking zones weren't hand-checked in the running app.
 - **#18–#19:** hinged-door handles are always vertical (no horizontal handles or handle-less fronts); a flap is one front across the tower's width; the 3D panel doesn't offer the handle choice.
 - **#20:** sinks aren't centred under windows; wall vs base cabinet edges aren't compared; symmetry findings can't be silenced.
+- **#21:** base cabinets only (not tower zones or wall cabinets); no catalog shortcut ("Vegetable drawer" element).
 - **Room resize (#14):** growing the room leaves units in place; confirmation uses the browser's dialog.
 
 ## Change log
@@ -77,3 +77,6 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-05: #21 redrawn after the owner's check ("doesn't look like reality"): open wire baskets instead of vent slots.
 - 2026-12-05: #21 redrawn from the owner's reference photo: lattice fronts (frame, handle on the top rail, diamond trellis panel) instead of open baskets.
 - 2026-12-05: #21 Done (merged to `main`).
+- 2026-12-16: Added #22 (hinge side for one-door cabinets, owner request); built on `feat/22-cabinet-hinge-side`, in review.
+- 2026-12-16: #22 Done (owner check passed; merged to `main`).
+- 2026-12-16: Pruned finished details and handoff for merged #21 (known limits carried over).

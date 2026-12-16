@@ -307,7 +307,7 @@ interface Panel {
 }
 
 /** Front panels (doors / drawers / zones) of a cabinet box spanning a0..a1 × y0..y1. */
-function frontPanels(
+export function frontPanels(
   item: KitchenItem,
   a0: number,
   a1: number,
@@ -344,7 +344,9 @@ function frontPanels(
         const vents = ventDrawers(item);
         return drawers(pcts).map((p, k) => (vents.includes(k) ? { ...p, vent: true } : p));
       }
-      return doors(item.doorCount, handleAt(item, handles)).map((p) => (isVegStorage(item) ? { ...p, vent: true } : p));
+      return doors(item.doorCount, handleAt(item, handles), y0, y1, item.doorHinge ?? 'left').map((p) =>
+        isVegStorage(item) ? { ...p, vent: true } : p,
+      );
     case 'tall_cabinet': {
       const zones = item.tallZones ?? [];
       const heights = zoneHeights(item);

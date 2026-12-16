@@ -775,6 +775,16 @@ export function Inspector({
                   />
                 </Field>
               )}
+              {item.frontType === 'doors' && item.doorCount === 1 && (
+                <Field label="Door hinge side">
+                  <Chips
+                    options={['left', 'right'] as ('left' | 'right')[]}
+                    value={item.doorHinge ?? 'left'}
+                    onChange={(doorHinge) => onChange({ doorHinge })}
+                    render={(v) => (v === 'left' ? 'Left' : 'Right')}
+                  />
+                </Field>
+              )}
               {item.frontType === 'doors' && (
                 <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
               )}

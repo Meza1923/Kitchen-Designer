@@ -6,7 +6,7 @@ Three sections, each with its own owner:
 - **Review findings:** the reviewer logs them, and the developer fixes or answers them. Status: `Open` · `Fixed` · `Won't fix` (with a reason) · `Owner to decide`.
 - **Known issues:** bugs and tech debt, logged by either agent. Status: `Open` · `In progress` · `In review` (fixed on a branch, waiting for review) · `Done` · `Deferred`.
 
-**Active only:** a question is removed once `Applied`, a finding once `Fixed`, a known issue once `Done` and merged, and a handoff once its branch is merged. Active items keep their numbers; new ones continue the numbering (next: Q8, R26, known issue #28). The full history is in git (this file before 2026-12-05).
+**Active only:** a question is removed once `Applied`, a finding once `Fixed`, a known issue once `Done` and merged, and a handoff once its branch is merged. Active items keep their numbers; new ones continue the numbering (next: Q8, R27, known issue #28). The full history is in git (this file before 2026-12-05).
 
 ## Open questions
 
@@ -19,7 +19,8 @@ No open questions.
 
 | R# | Feature / branch | Severity | File:line | Finding and failure scenario | Developer response | Status |
 |---|---|---|---|---|---|---|
-| R26 | #21 Vegetable storage (`feat/21-vegetable-storage`) | Medium | `frontend/src/components/ItemShape.tsx:153-165`, `frontend/src/lib/export.tsx:128, 318` | `Lattice` generates its SVG `<clipPath id={id}>` using React's `useId()`. In `printPdf` (`export.tsx:318`), `wallSvg` calls `renderToStaticMarkup` separately for each wall and embeds all wall SVGs inline in a single HTML document. Because each `renderToStaticMarkup` call resets React's `useId()` counter, every wall's first lattice front gets the same DOM ID (e.g. `:R0:`), and SVG `clipPath="url(#:R0:)"` resolves document-wide to the **first** wall's `<clipPath>` rect. Input: place a lattice vegetable cabinet on `Wall A` at `x = 0..60` and another on `Wall B` at `x = 200..260`, then click **Print / PDF**. Wrong result: `Wall B`'s lattice slats are clipped to `Wall A`'s `0..60` coordinates, so the diamond trellis on `Wall B` vanishes (leaving a blank grey rectangle) in the PDF. (Fix: derive the `clipPath` ID from `item.id` + door/drawer index, e.g. `lattice-${item.id}-${part}`.) | Fixed on `feat/21-vegetable-storage`, more thoroughly than the suggested id change: the lattice no longer uses a `clipPath` at all. Its slats are computed already cut to the opening (`latticeSlats`, `lib/lattice.ts`, Liang–Barsky), so there is no id that can collide between walls in the PDF. Tests: every slat lies inside the opening in both directions, and the rendered markup has no `clipPath`. | Fixed |
+
+No open review findings.
 
 ## Known issues
 
@@ -117,3 +118,4 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 - 2026-12-05: Reviewed redrawn `feat/21-vegetable-storage` (#21 lattice fronts); logged finding R26.
 - 2026-12-05: R26 fixed on `feat/21-vegetable-storage`; ready for review again.
 - 2026-12-05: Verified R26 fix on `feat/21-vegetable-storage`; 0 open findings remain — ready for owner check in the app.
+- 2026-12-16: Reviewed `feat/22-cabinet-hinge-side` (#22 Hinge side of one-door cabinets): 0 findings; ready for owner check in the app. Pruned fixed finding R26 (merged to `main`).

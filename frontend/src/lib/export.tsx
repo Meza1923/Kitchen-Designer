@@ -55,7 +55,14 @@ export function describeItem(item: KitchenItem): string {
         ? t('{n} drawers ({split}%)', { n: item.drawerCount, split: item.drawerSplitPcts.map(fmt).join('/') })
         : item.frontType === 'open'
           ? [t('open'), shelves].filter(Boolean).join(', ')
-          : [t(item.doorCount > 1 ? '{n} doors' : '1 door', { n: item.doorCount }), shelves].filter(Boolean).join(', '),
+          : [
+              item.doorCount > 1
+                ? t('{n} doors', { n: item.doorCount })
+                : t('1 door, hinge {side}', { side: t(item.doorHinge ?? 'left') }),
+              shelves,
+            ]
+              .filter(Boolean)
+              .join(', '),
     );
   }
   if (isVegStorage(item))
