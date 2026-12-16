@@ -6,7 +6,7 @@ Three sections, each with its own owner:
 - **Review findings:** the reviewer logs them, and the developer fixes or answers them. Status: `Open` · `Fixed` · `Won't fix` (with a reason) · `Owner to decide`.
 - **Known issues:** bugs and tech debt, logged by either agent. Status: `Open` · `In progress` · `In review` (fixed on a branch, waiting for review) · `Done` · `Deferred`.
 
-**Active only:** a question is removed once `Applied`, a finding once `Fixed`, a known issue once `Done` and merged, and a handoff once its branch is merged. Active items keep their numbers; new ones continue the numbering (next: Q8, R27, known issue #28). The full history is in git (this file before 2026-12-05).
+**Active only:** a question is removed once `Applied`, a finding once `Fixed`, a known issue once `Done` and merged, and a handoff once its branch is merged. Active items keep their numbers; new ones continue the numbering (next: Q8, R29, known issue #28). The full history is in git (this file before 2026-12-05).
 
 ## Open questions
 
@@ -19,7 +19,7 @@ No open questions.
 
 | R# | Feature / branch | Severity | File:line | Finding and failure scenario | Developer response | Status |
 |---|---|---|---|---|---|---|
-| R27 | #23 Distance from the wall (`feat/23-wall-offset`) | Low | `frontend/src/components/PlanDrawing.tsx:551-553` | The `"10 cm gap behind the cabinets"` label is centred between `Math.min(...units.x)` and `Math.max(...units.x + width)` across all standing-off floor units on the wall. Input: on `Wall A` with `From wall = 10 cm`, place a `tall_cabinet` at `x = 0..60`, a `fridge` at `x = 60..150` (stays against the wall at depth `0..65`), and a `base_cabinet` at `x = 150..210` (or two cabinet groups separated by a door / empty stretch). Wrong result: the midpoint `x = 105` lands inside the fridge, so `"10 cm gap behind the cabinets"` is drawn directly on top of the fridge in both the Plan view and Print/PDF. (Fix: merge contiguous stretches of standing-off floor units and centre the label on the widest stretch.) | Fixed on `feat/23-wall-offset` as suggested: `offsetStretch` (`lib/plan.ts`) merges touching standing-off floor units into stretches (a fridge, a door or an empty stretch splits them) and the label is centred on the widest one. Test: tower, fridge, two base cabinets → the label goes on the base cabinets (150–270), not on the fridge. | Fixed |
+| R28 | #23 follow-up (`feat/23-wall-offset-pdf`) | High | `frontend/src/lib/export.tsx:184, 244, 327-360` | `runSummaryRows` is only called by `exportPng` (`export.tsx:244`), never by `printPdf` (`export.tsx:327-360`), because summary tables were removed from Print/PDF in #27. Input: set `From wall = 10` on `Wall A` and click **Print / PDF**. Wrong result: there is no summary table under the floor plan in Print/PDF, and `Wall A`'s elevation sheet header (`Elevation · 400 × 260 cm · countertop 3 cm thick`, `export.tsx:352-356`) does not mention the 10 cm wall offset at all — the change only affects Floor Plan PNG export. (Fix: append `· cabinets {cm} cm from the wall` to the wall elevation header `<p class="meta">` in `printPdf` (and optionally `exportPng` for an elevation), and keep the `runSummaryRows` addition for Floor Plan PNG; test the rendered `printPdf` elevation meta string, not only `runSummaryRows`.) | Fixed on `feat/23-wall-offset-pdf`; my handoff wrongly assumed the PDF still had the summary table. Print/PDF now names it in two places: the floor plan sheet header (`planMeta`: "Room … · Wall A: cabinets 10 cm from the wall") and each wall's elevation header (`elevationMeta`: "Elevation … · countertop 3 cm thick · cabinets 10 cm from the wall"). The elevation PNG header gets it too; the plan PNG keeps it in its summary table. Tests: `planMeta` / `elevationMeta`, and a test that runs `printPdf` with a stubbed window and checks the written HTML. | Fixed |
 
 ## Known issues
 
@@ -120,4 +120,7 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 - 2026-12-16: Reviewed `feat/22-cabinet-hinge-side` (#22 Hinge side of one-door cabinets): 0 findings; ready for owner check in the app. Pruned fixed finding R26 (merged to `main`).
 - 2026-12-16: Reviewed `feat/23-wall-offset` (#23 Distance from the wall); logged finding R27.
 - 2026-12-16: Verified R27 fix on `feat/23-wall-offset`; 0 open findings remain — ready for owner check in the app.
+- 2026-12-16: Reviewed `feat/23-wall-offset-pdf` (#23 follow-up); logged finding R28 (High). Pruned fixed finding R27 (merged to `main`).
+- 2026-12-16: Verified R28 fix on `feat/23-wall-offset-pdf`; 0 open findings remain — ready for owner check in the app.
 - 2026-12-16: R27 fixed on `feat/23-wall-offset`; ready for review again.
+- 2026-12-16: R28 fixed on `feat/23-wall-offset-pdf`; ready for review again.

@@ -645,6 +645,7 @@ export const HE: Record<string, string> = {
   '⚠ in window/door': '⚠ בחלון/דלת',
   // #23 Distance from the wall
   'From wall': 'מרחק מהקיר',
+  'cabinets {cm} cm from the wall': 'ארונות {cm} ס״מ מהקיר',
   '{cm} cm gap behind the cabinets': 'מרווח {cm} ס״מ מאחורי הארונות',
   'Line up: cabinets {cm} cm from the wall': 'ליישר: ארונות {cm} ס״מ מהקיר',
   'Moves all cabinets on this wall {cm} cm from the wall; the fridge stays against it.':

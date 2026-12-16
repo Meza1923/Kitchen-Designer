@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ElementCategory, KitchenItem, ProjectData, WallRun } from '../types';
 import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } from './defaults';
-import { computeCountertops, fmt, isElectrical, isJoint, isVegStorage, ventDrawers } from './geometry';
+import { computeCountertops, fmt, isElectrical, isJoint, isVegStorage, ventDrawers, wallOffset } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
 import { zoneHeights } from './tower';
@@ -181,7 +181,7 @@ function planSvg(
 }
 
 /** One row per run for the plan sheet's summary table. */
-function runSummaryRows(data: ProjectData): ScheduleRow[] {
+export function runSummaryRows(data: ProjectData): ScheduleRow[] {
   return data.walls.map((w, i) => ({
     no: String(i + 1),
     label: runName(w.name),
@@ -215,7 +215,7 @@ function runSummaryRows(data: ProjectData): ScheduleRow[] {
               .join(' + '),
           })}`
         : ''
-    }`,
+    }${wallOffset(w) ? ` · ${t('cabinets {cm} cm from the wall', { cm: fmt(wallOffset(w)) })}` : ''}`,
   }));
 }
 
@@ -263,7 +263,7 @@ export async function exportPng(projectName: string, data: ProjectData, wall: Wa
   c.fillStyle = '#475569';
   c.fillText(
     wall
-      ? `Elevation · ${fmt(wall.widthCm)} × ${fmt(wall.heightCm)} cm · countertop ${fmt(wall.countertopThicknessCm)} cm · ${new Date().toLocaleDateString()}`
+      ? `Elevation · ${fmt(wall.widthCm)} × ${fmt(wall.heightCm)} cm · countertop ${fmt(wall.countertopThicknessCm)} cm${offsetNote(wall) ? ` · ${offsetNote(wall)}` : ''} · ${new Date().toLocaleDateString()}`
       : `Plan · room ${fmt(data.room.widthCm)} × ${fmt(data.room.depthCm)} cm · ceiling ${fmt(data.room.heightCm)} cm · ${new Date().toLocaleDateString()}`,
     24,
     48,
@@ -323,6 +323,41 @@ const NOT_UNITS: ElementCategory[] = ['window', 'door', 'socket', 'power_socket'
 /** Whether a run has cabinets or appliances, so it gets its own page in the PDF. */
 export const hasUnits = (wall: WallRun) => wall.items.some((i) => !NOT_UNITS.includes(i.category));
 
+/** "cabinets 10 cm from the wall" for a wall standing off its wall (#23), else ''. */
+const offsetNote = (wall: WallRun) =>
+  wallOffset(wall) ? t('cabinets {cm} cm from the wall', { cm: fmt(wallOffset(wall)) }) : '';
+
+/** Header line of the floor plan sheet (PDF): the room, and every wall whose cabinets stand off it (review R28). */
+export function planMeta(data: ProjectData): string {
+  const room = t('Room {w} × {d} cm · ceiling {h} cm', {
+    w: fmt(data.room.widthCm),
+    d: fmt(data.room.depthCm),
+    h: fmt(data.room.heightCm),
+  });
+  const offsets = data.walls
+    .filter((w) => !(w.kind === 'wall' && w.removed) && offsetNote(w))
+    .map((w) => `${runName(w.name)}: ${offsetNote(w)}`);
+  return [room, ...offsets].join(' · ');
+}
+
+/** Header line of a run's elevation sheet (PDF), with its distance from the wall (#23, review R28). */
+export function elevationMeta(data: ProjectData, wall: WallRun): string {
+  const { island } = islandDrawing(data, wall);
+  // An island is measured to its countertop, not to the room's ceiling.
+  const meta = island
+    ? t('Island elevation · {w} cm long · countertop at {h} cm, {ct} cm thick', {
+        w: fmt(wall.widthCm),
+        h: fmt(island.top),
+        ct: fmt(island.thickness),
+      })
+    : t('Elevation · {w} × {h} cm · countertop {ct} cm thick', {
+        w: fmt(wall.widthCm),
+        h: fmt(wall.heightCm),
+        ct: fmt(wall.countertopThicknessCm),
+      });
+  return [meta, offsetNote(wall)].filter(Boolean).join(' · ');
+}
+
 /** Opens a print-ready sheet (the plan, then one drawing per wall with cabinets or appliances) and triggers the browser's print / Save as PDF dialog. */
 export function printPdf(projectName: string, data: ProjectData) {
   const win = window.open('', '_blank');
@@ -331,7 +366,7 @@ export function printPdf(projectName: string, data: ProjectData) {
   const plan = planSvg(data, [], true);
   const planSection = `<section>
       <h1>${esc(projectName)} — ${t('Floor Plan')}</h1>
-      <p class="meta">${t('Room {w} × {d} cm · ceiling {h} cm', { w: fmt(data.room.widthCm), d: fmt(data.room.depthCm), h: fmt(data.room.heightCm) })}</p>
+      <p class="meta">${esc(planMeta(data))}</p>
       <div class="drawing">${plan.markup}</div>
     </section>`;
   const sections =
@@ -341,22 +376,9 @@ export function printPdf(projectName: string, data: ProjectData) {
       .map((wall) => {
         const { markup } = wallSvg(wall, [], data, true);
         const counters = computeCountertops(wall);
-        const { island } = islandDrawing(data, wall);
-        // An island is measured to its countertop, not to the room's ceiling.
-        const meta = island
-          ? t('Island elevation · {w} cm long · countertop at {h} cm, {ct} cm thick', {
-              w: fmt(wall.widthCm),
-              h: fmt(island.top),
-              ct: fmt(island.thickness),
-            })
-          : t('Elevation · {w} × {h} cm · countertop {ct} cm thick', {
-              w: fmt(wall.widthCm),
-              h: fmt(wall.heightCm),
-              ct: fmt(wall.countertopThicknessCm),
-            });
         return `<section>
         <h1>${esc(projectName)} — ${esc(runName(wall.name))}</h1>
-        <p class="meta">${meta}</p>
+        <p class="meta">${esc(elevationMeta(data, wall))}</p>
         <div class="drawing">${markup}</div>
         ${counters.length ? `<p class="meta">${t('Countertop runs:')} ${counters.map((ct) => `${fmt(ct.width)} ${t('cm')} @ X ${fmt(ct.x)}`).join(', ')}</p>` : ''}
       </section>`;

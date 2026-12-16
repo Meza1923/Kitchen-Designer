@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { KitchenItem, ProjectData, WallSide } from '../types';
 import { createItem, createRoomWalls, DEFAULT_ROOM } from './defaults';
 import { backOffset, fridgeFrontDiff } from './geometry';
 import { countertopRects, offsetStretch, planFootprint, syncRoom, wallFrame } from './plan';
 import { cornerGhosts } from './rules';
+import { elevationMeta, planMeta, printPdf, runSummaryRows } from './export';
 
 const room = { ...DEFAULT_ROOM }; // 400 × 300, north wall along y = 0
 const item = (p: Partial<KitchenItem>): KitchenItem => ({ ...createItem(p.category ?? 'base_cabinet'), ...p });
@@ -91,5 +92,38 @@ describe('distance from the wall (#23)', () => {
     );
     expect(offsetStretch(north(split))).toEqual([150, 270]);
     expect(offsetStretch(north(project({ north: [{ x: 0 }] })))).toBeNull(); // no offset, no label
+  });
+
+  it('the PDF wall list names the distance from the wall', () => {
+    const rows = runSummaryRows(project({ north: [{ x: 0 }] }, { north: 10 }));
+    expect(rows[0].config).toContain('cabinets 10 cm from the wall');
+    expect(rows[1].config).not.toContain('from the wall');
+  });
+
+  it('the PDF sheet headers name the distance from the wall (review R28)', () => {
+    const p = project({ north: [{ x: 0 }], east: [{ x: 0 }] }, { north: 10 });
+    expect(elevationMeta(p, north(p))).toMatch(/countertop 3 cm thick · cabinets 10 cm from the wall$/);
+    expect(
+      elevationMeta(
+        p,
+        p.walls.find((w) => w.side === 'east')!,
+      ),
+    ).not.toContain('from the wall');
+    expect(planMeta(p)).toBe('Room 400 × 300 cm · ceiling 260 cm · Wall A: cabinets 10 cm from the wall');
+    expect(planMeta(project({}))).toBe('Room 400 × 300 cm · ceiling 260 cm');
+  });
+
+  it('the printed PDF itself carries the distance on the plan and the wall sheet (review R28)', () => {
+    let html = '';
+    const open = vi.fn(() => ({ document: { write: (s: string) => (html += s), close: () => {} } }));
+    vi.stubGlobal('window', { open });
+    try {
+      printPdf('Test', project({ north: [{ x: 0 }] }, { north: 10 }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    // In the plan sheet's header and in Wall A's; the plan drawing also labels the gap.
+    expect(html.match(/cabinets 10 cm from the wall/g)).toHaveLength(2);
+    expect(html).toContain('10 cm gap behind the cabinets');
   });
 });
