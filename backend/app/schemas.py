@@ -98,6 +98,8 @@ class WallRun(BaseModel):
     widthCm: float = 400
     heightCm: float = 260
     countertopThicknessCm: float = 3
+    # Walls only (#23): floor units and counter appliances stand this far from the wall (cm); fridges stay against it.
+    wallOffsetCm: Optional[float] = Field(default=None, ge=0, le=50)
     items: list[KitchenItem] = Field(default_factory=list)
     # Islands only
     planX: Optional[float] = None

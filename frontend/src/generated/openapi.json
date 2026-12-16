@@ -1043,6 +1043,19 @@
             ],
             "title": "Side"
           },
+          "wallOffsetCm": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walloffsetcm"
+          },
           "widthCm": {
             "default": 400,
             "title": "Widthcm",
@@ -1264,6 +1277,19 @@
               }
             ],
             "title": "Side"
+          },
+          "wallOffsetCm": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walloffsetcm"
           },
           "widthCm": {
             "default": 400,

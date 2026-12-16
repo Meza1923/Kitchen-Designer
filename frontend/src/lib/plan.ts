@@ -17,7 +17,10 @@ import {
   countersOnUnits,
   carriesCountertop,
   isCounterBearing,
+  backOffset,
   isJoint,
+  standsOff,
+  wallOffset,
   layerOf,
   normalizeWall,
   round1,
@@ -255,7 +258,7 @@ export function stoolPoint(data: ProjectData, run: WallRun, stool: KitchenItem):
 
 /** Where an element stands in the plan: a chair round its seat, anything else in front of its run. */
 export function planFootprint(data: ProjectData, run: WallRun, item: KitchenItem): Rect {
-  if (item.category !== 'stool') return itemPlanRect(wallFrame(data.room, run), item);
+  if (item.category !== 'stool') return runItemRect(wallFrame(data.room, run), run, item);
   const c = stoolPoint(data, run, item);
   const r = Math.min(item.width, item.depth) / 2;
   return { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r };
@@ -314,7 +317,7 @@ export function islandClearances(data: ProjectData, a: WallRun): IslandClearance
     // Floor units, and columns or pipe boxes standing on the floor (review finding R23).
     const items = run.items
       .filter((i) => i.depth > 0 && (layerOf(i.category) === 'floor' || (i.category === 'column' && i.y < 1)))
-      .map((i) => itemPlanRect(f, i));
+      .map((i) => runItemRect(f, run, i));
     return isIslandFront(run)
       ? [...items, islandRect(run)]
       : run.kind === 'partition'
@@ -417,6 +420,35 @@ export function localRect(f: Frame, x0: number, x1: number, d0: number, d1: numb
 export const itemPlanRect = (f: Frame, item: KitchenItem): Rect =>
   localRect(f, item.x, item.x + item.width, 0, item.depth);
 
+/** A frame moved `d` cm into the room (same axes). */
+export const shiftFrame = (f: Frame, d: number): Frame => (d ? { ...f, origin: toPlan(f, 0, d) } : f);
+/** The frame an item is drawn in: its run's, moved out by the run's distance from the wall when it stands off (#23). */
+export const itemFrame = (f: Frame, run: WallRun, item: KitchenItem): Frame => shiftFrame(f, backOffset(run, item));
+/**
+ * The widest unbroken stretch [x0, x1] of floor units standing off the wall on a run (#23), where the gap behind
+ * them is labelled; units touching each other count as one stretch, so a fridge between them splits it (review R27).
+ */
+export function offsetStretch(run: WallRun): [number, number] | null {
+  if (!wallOffset(run)) return null;
+  const units = run.items
+    .filter((i) => layerOf(i.category) === 'floor' && standsOff(i) && i.depth > 0)
+    .sort((a, b) => a.x - b.x);
+  const stretches: [number, number][] = [];
+  for (const u of units) {
+    const last = stretches[stretches.length - 1];
+    if (last && u.x <= last[1] + 0.5) last[1] = Math.max(last[1], u.x + u.width);
+    else stretches.push([u.x, u.x + u.width]);
+  }
+  return stretches.reduce<[number, number] | null>(
+    (best, s) => (!best || s[1] - s[0] > best[1] - best[0] ? s : best),
+    null,
+  );
+}
+
+/** Where an item of `run` stands in the plan (with the run's distance from the wall, #23). */
+export const runItemRect = (f: Frame, run: WallRun, item: KitchenItem): Rect =>
+  itemPlanRect(itemFrame(f, run, item), item);
+
 /** Floor area swept by a door leaf opening into the room (a width × width square in front of it). */
 export const doorSwingRect = (f: Frame, door: KitchenItem): Rect =>
   localRect(f, door.x, door.x + door.width, 0, door.width);
@@ -424,10 +456,13 @@ export const doorSwingRect = (f: Frame, door: KitchenItem): Rect =>
 /** Wall-local x of a plan point (projection onto the run's axis). */
 export const planPointToWallX = (f: Frame, p: Pt): number => (p.x - f.origin.x) * f.u.x + (p.y - f.origin.y) * f.u.y;
 
-/** Countertop slab with its plan depth: the deepest unit under it plus a 2 cm front overhang. */
+/**
+ * Countertop slab with its plan depth: the deepest unit under it plus a 2 cm front overhang; it reaches back to the
+ * wall, so a run standing off the wall (#23) gets a deeper countertop.
+ */
 export function countertopDepth(run: WallRun, c: Countertop): number {
   const under = run.items.filter((i) => carriesCountertop(i) && i.x < c.x + c.width && i.x + i.width > c.x);
-  return (under.length ? Math.max(...under.map((i) => i.depth)) : 60) + 2;
+  return (under.length ? Math.max(...under.map((i) => backOffset(run, i) + i.depth)) : 60) + 2;
 }
 
 export const countertopRects = (f: Frame, run: WallRun) =>

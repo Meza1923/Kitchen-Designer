@@ -902,6 +902,10 @@ export default function App() {
               onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
               handleDefaults={data.handleDefaults}
               onHandleDefault={applyHandleToAll}
+              onUpdateWall={(patch) => {
+                const target = selectedRun ?? wall;
+                updateWall(target.id, (w) => ({ ...w, ...patch }), `run:${target.id}:${Object.keys(patch).join(',')}`);
+              }}
             />
           ) : (
             <>

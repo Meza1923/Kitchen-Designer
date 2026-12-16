@@ -3,14 +3,14 @@
  * Distances are cm; the rule texts give mm.
  */
 import type { KitchenItem, ProjectData, WallRun } from '../../types';
-import { computeCountertops, fmt, isCounterBearing, isVegStorage, layerOf, round1 } from '../geometry';
+import { backOffset, computeCountertops, fmt, isCounterBearing, isVegStorage, layerOf, round1 } from '../geometry';
 import {
   doorSwingRect,
   islandFootprint,
   islandOf,
   islandOverhangs,
   isIslandFront,
-  itemPlanRect,
+  runItemRect,
   localRect,
   partitionRects,
   rectIntersection,
@@ -193,7 +193,7 @@ const R4: Rule = {
   check: ({ data }) => {
     const placed: Placed[] = liveRuns(data).flatMap((run) => {
       const f = wallFrame(data.room, run);
-      return floorUnits(run).map((item) => ({ run, f, item, rect: itemPlanRect(f, item) }));
+      return floorUnits(run).map((item) => ({ run, f, item, rect: runItemRect(f, run, item) }));
     });
     const outline = roomOutline(data.room);
     const partitions = partitionRects(data);
@@ -288,7 +288,8 @@ const R5: Rule = {
           for (const i of floorUnits(other)) {
             const reach = openReach(i);
             if (!reach) continue;
-            const sweep = localRect(of, i.x, right(i), i.depth, i.depth + reach);
+            const front = backOffset(other, i) + i.depth; // fronts of a run standing off the wall (#23)
+            const sweep = localRect(of, i.x, right(i), front, front + reach);
             if (!rectsOverlap(swing, sweep)) continue;
             out.push(
               v(
@@ -456,7 +457,8 @@ const R3: Rule = {
         // Units around the corner whose fronts face into the space the open door takes (depth d … d + door).
         const blocked = floorUnits(c.neighbour).filter((y) => {
           const d = neighbourDist(c, y);
-          return d < dw.depth + DW_DOOR && d + y.width > dw.depth && openReach(y) > clearance;
+          const front = backOffset(c.run, dw) + dw.depth; // (#23)
+          return d < front + DW_DOOR && d + y.width > front && openReach(y) > clearance;
         });
         if (!blocked.length) return [];
         return [
@@ -887,7 +889,7 @@ const R17: Rule = {
       liveRuns(data).flatMap((run) => {
         const f = wallFrame(data.room, run);
         return ofCategory(run, cat).map((item) => {
-          const r = itemPlanRect(f, item);
+          const r = runItemRect(f, run, item);
           return { run, item, p: { x: r.x + r.w / 2, y: r.y + r.h / 2 } };
         });
       });
@@ -993,7 +995,8 @@ const R18: Rule = {
           // The neighbour's first unit starts right at this unit's front: its front is (partly) blind.
           const blocker = floorUnits(c.neighbour).find((y) => {
             const d = neighbourDist(c, y);
-            return d >= x.depth - 1 && d < x.depth + 10;
+            const front = backOffset(c.run, x) + x.depth; // (#23)
+            return d >= front - 1 && d < front + 10;
           });
           if (!blocker) return [];
           return [

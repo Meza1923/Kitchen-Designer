@@ -32,6 +32,7 @@ import {
 import {
   boxHeight,
   fmt,
+  fridgeFrontDiff,
   hasCabinetFronts,
   hasToeKickOption,
   isVegStorage,
@@ -523,6 +524,53 @@ function TallZones({
   );
 }
 
+/** Where the fridge's front is compared with the cabinet fronts of its wall (#23). */
+function FridgeFront({
+  wall,
+  item,
+  onUpdateWall,
+}: {
+  wall: WallRun;
+  item: KitchenItem;
+  onUpdateWall?: (patch: Partial<WallRun>) => void;
+}) {
+  const diff = fridgeFrontDiff(wall, item);
+  if (diff === null) return null;
+  const cm = fmt(Math.abs(diff));
+  const offset = round1((wall.wallOffsetCm ?? 0) + diff);
+  return (
+    <div data-fridge-front={diff}>
+      <span className="label">{t('Front')}</span>
+      <p className={`text-xs ${diff > 0.5 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>
+        {Math.abs(diff) <= 0.5
+          ? t('Flush with the cabinet fronts')
+          : diff > 0
+            ? t('Sticks out {cm} cm past the cabinet fronts', { cm })
+            : t('Sits back {cm} cm from the cabinet fronts', { cm })}
+      </p>
+      {wall.kind === 'wall' &&
+        diff > 0.5 &&
+        offset <= 50 &&
+        (onUpdateWall ? (
+          <button
+            className="btn mt-1.5"
+            data-line-up={offset}
+            title={t('Moves all cabinets on this wall {cm} cm from the wall; the fridge stays against it.', {
+              cm: fmt(offset),
+            })}
+            onClick={() => onUpdateWall({ wallOffsetCm: offset })}
+          >
+            {t('Line up: cabinets {cm} cm from the wall', { cm: fmt(offset) })}
+          </button>
+        ) : (
+          <p className="mt-1 text-[11px] text-slate-500">
+            {t('To line it up, set this wall\'s "From wall" to {cm} cm (in the bar above).', { cm: fmt(offset) })}
+          </p>
+        ))}
+    </div>
+  );
+}
+
 interface Props {
   wall: WallRun;
   walls: WallRun[];
@@ -543,6 +591,8 @@ interface Props {
   /** The project's door handle positions, and making one the default for a kind of cabinet (#18). */
   handleDefaults?: HandleDefaults;
   onHandleDefault?: (kind: HandleKind, pos: HandlePosition) => void;
+  /** Change the element's wall (#23: the fridge's "Line up" sets the wall's distance from the wall). */
+  onUpdateWall?: (patch: Partial<WallRun>) => void;
 }
 
 export function Inspector({
@@ -561,6 +611,7 @@ export function Inspector({
   onZone,
   handleDefaults,
   onHandleDefault,
+  onUpdateWall,
 }: Props) {
   const [yUnlocked, setYUnlocked] = useState(false);
   useEffect(() => setYUnlocked(false), [item.id]);
@@ -920,6 +971,7 @@ export function Inspector({
               />
             </Field>
           )}
+          <FridgeFront wall={wall} item={item} onUpdateWall={onUpdateWall} />
         </Section>
       )}
 

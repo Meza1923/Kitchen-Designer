@@ -19,8 +19,7 @@ No open questions.
 
 | R# | Feature / branch | Severity | File:line | Finding and failure scenario | Developer response | Status |
 |---|---|---|---|---|---|---|
-
-No open review findings.
+| R27 | #23 Distance from the wall (`feat/23-wall-offset`) | Low | `frontend/src/components/PlanDrawing.tsx:551-553` | The `"10 cm gap behind the cabinets"` label is centred between `Math.min(...units.x)` and `Math.max(...units.x + width)` across all standing-off floor units on the wall. Input: on `Wall A` with `From wall = 10 cm`, place a `tall_cabinet` at `x = 0..60`, a `fridge` at `x = 60..150` (stays against the wall at depth `0..65`), and a `base_cabinet` at `x = 150..210` (or two cabinet groups separated by a door / empty stretch). Wrong result: the midpoint `x = 105` lands inside the fridge, so `"10 cm gap behind the cabinets"` is drawn directly on top of the fridge in both the Plan view and Print/PDF. (Fix: merge contiguous stretches of standing-off floor units and centre the label on the widest stretch.) | Fixed on `feat/23-wall-offset` as suggested: `offsetStretch` (`lib/plan.ts`) merges touching standing-off floor units into stretches (a fridge, a door or an empty stretch splits them) and the label is centred on the widest one. Test: tower, fridge, two base cabinets → the label goes on the base cabinets (150–270), not on the fridge. | Fixed |
 
 ## Known issues
 
@@ -119,3 +118,6 @@ Found by driving the app in a browser: adding every element type, dragging, the 
 - 2026-12-05: R26 fixed on `feat/21-vegetable-storage`; ready for review again.
 - 2026-12-05: Verified R26 fix on `feat/21-vegetable-storage`; 0 open findings remain — ready for owner check in the app.
 - 2026-12-16: Reviewed `feat/22-cabinet-hinge-side` (#22 Hinge side of one-door cabinets): 0 findings; ready for owner check in the app. Pruned fixed finding R26 (merged to `main`).
+- 2026-12-16: Reviewed `feat/23-wall-offset` (#23 Distance from the wall); logged finding R27.
+- 2026-12-16: Verified R27 fix on `feat/23-wall-offset`; 0 open findings remain — ready for owner check in the app.
+- 2026-12-16: R27 fixed on `feat/23-wall-offset`; ready for review again.

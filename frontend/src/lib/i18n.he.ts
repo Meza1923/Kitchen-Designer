@@ -643,4 +643,17 @@ export const HE: Record<string, string> = {
   '● unsaved changes': '● שינויים שלא נשמרו',
   '⚠ hidden by cabinet': '⚠ מוסתר על ידי ארון',
   '⚠ in window/door': '⚠ בחלון/דלת',
+  // #23 Distance from the wall
+  'From wall': 'מרחק מהקיר',
+  '{cm} cm gap behind the cabinets': 'מרווח {cm} ס״מ מאחורי הארונות',
+  'Line up: cabinets {cm} cm from the wall': 'ליישר: ארונות {cm} ס״מ מהקיר',
+  'Moves all cabinets on this wall {cm} cm from the wall; the fridge stays against it.':
+    'מזיז את כל הארונות בקיר הזה {cm} ס״מ מהקיר; המקרר נשאר צמוד אליו.',
+  'Cabinets and counter appliances stand this far from the wall; the countertop still reaches the wall. Fridges, wall cabinets and sockets stay on the wall.':
+    'הארונות ומכשירי המשטח עומדים במרחק הזה מהקיר; המשטח עדיין מגיע עד הקיר. המקרר, הארונות העליונים והשקעים נשארים על הקיר.',
+  'Flush with the cabinet fronts': 'בקו אחד עם חזיתות הארונות',
+  'Sticks out {cm} cm past the cabinet fronts': 'בולט {cm} ס״מ מעבר לחזיתות הארונות',
+  'Sits back {cm} cm from the cabinet fronts': 'שקוע {cm} ס״מ מאחורי חזיתות הארונות',
+  'To line it up, set this wall\'s "From wall" to {cm} cm (in the bar above).':
+    'כדי ליישר אותו, קבעו את "מרחק מהקיר" של הקיר הזה ל-{cm} ס״מ (בסרגל למעלה).',
 };

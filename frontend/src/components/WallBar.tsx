@@ -345,6 +345,23 @@ export function WallBar({
             >
               <Plus size={14} /> {t('Niche')}
             </button>
+            <Setting label="From wall">
+              <span
+                title={t(
+                  'Cabinets and counter appliances stand this far from the wall; the countertop still reaches the wall. Fridges, wall cabinets and sockets stay on the wall.',
+                )}
+              >
+                <NumField
+                  className="w-20"
+                  value={active.wallOffsetCm ?? 0}
+                  min={0}
+                  max={50}
+                  step={1}
+                  commitOnBlur
+                  onChange={(wallOffsetCm) => onUpdateRun({ wallOffsetCm: wallOffsetCm || undefined })}
+                />
+              </span>
+            </Setting>
           </>
         )}
         <Setting label="Countertop">

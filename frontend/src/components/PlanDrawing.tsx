@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { KitchenItem, ProjectData, WallRun } from '../types';
 import { directionLabels, roomOutline, segmentIndex, segments, type Pt, type Segment } from '../lib/outline';
-import { computeGaps, fmt, isElectrical, isJoint, isOpening, layerOf } from '../lib/geometry';
+import { computeGaps, fmt, isElectrical, isJoint, isOpening, layerOf, wallOffset } from '../lib/geometry';
 import {
   countertopRects,
   islandFootprint,
@@ -12,7 +12,10 @@ import {
   islandClearances,
   stoolPoint,
   STOOL_RADIUS_CM,
+  itemFrame,
   itemPlanRect,
+  offsetStretch,
+  shiftFrame,
   localRect,
   partitionRect,
   planFootprint,
@@ -472,7 +475,8 @@ export function PlanDrawing({
           run.items
             .filter((i) => layerOf(i.category) === 'floor' && !isJoint(i))
             .map((item) => {
-              const r = itemPlanRect(f, item);
+              const fi = itemFrame(f, run, item); // moved off the wall with its run (#23)
+              const r = itemPlanRect(fi, item);
               return (
                 <g key={item.id} {...itemProps(run, item)}>
                   <rect
@@ -481,7 +485,7 @@ export function PlanDrawing({
                     stroke={INK}
                     strokeWidth={1.5}
                   />
-                  {floorSymbol(f, item, r)}
+                  {floorSymbol(fi, item, r)}
                   {text(r, `${tr(SHORT[item.category])} ${fmt(item.width)}`, 8.5)}
                 </g>
               );
@@ -539,14 +543,35 @@ export function PlanDrawing({
             )),
           )}
 
+        {/* Distance from the wall (#23): a label in the gap behind the cabinets, under the countertop */}
+        {runs.flatMap(({ run, f }) => {
+          const off = wallOffset(run);
+          const stretch = offsetStretch(run); // the widest unbroken run of cabinets, never over a fridge (R27)
+          const size = Math.min(7, off * S * 0.8);
+          if (!stretch || size < 4) return [];
+          const c = toPlan(f, (stretch[0] + stretch[1]) / 2, off / 2);
+          return [
+            <g key={`${run.id}-offset`} data-wall-offset={off} style={{ pointerEvents: 'none' }}>
+              <Label
+                x={c.x * S}
+                y={c.y * S}
+                text={tr('{cm} cm gap behind the cabinets', { cm: fmt(off) })}
+                size={size}
+                fill={THIN}
+                rotate={Math.abs(f.u.y) > 0.5 ? -90 : undefined}
+              />
+            </g>,
+          ];
+        })}
+
         {/* Sink / cooktop on the counter */}
         {runs.flatMap(({ run, f }) =>
           run.items
             .filter((i) => layerOf(i.category) === 'counter')
             .map((item) => (
               <g key={item.id} {...itemProps(run, item)}>
-                <rect {...px(itemPlanRect(f, item))} fill="transparent" />
-                {counterSymbol(f, item)}
+                <rect {...px(itemPlanRect(itemFrame(f, run, item), item))} fill="transparent" />
+                {counterSymbol(itemFrame(f, run, item), item)}
               </g>
             )),
         )}
@@ -736,8 +761,9 @@ export function PlanDrawing({
             computeGaps(run, layer)
               .filter((g) => g.warning && !plain)
               .map((g, i) => {
-                const r = localRect(f, g.x0, g.x1, 0, layer === 'floor' ? 60 : 35);
-                const c = toPlan(f, (g.x0 + g.x1) / 2, (layer === 'floor' ? 60 : 35) + 8);
+                const gf = layer === 'floor' ? shiftFrame(f, wallOffset(run)) : f; // floor gaps sit off the wall (#23)
+                const r = localRect(gf, g.x0, g.x1, 0, layer === 'floor' ? 60 : 35);
+                const c = toPlan(gf, (g.x0 + g.x1) / 2, (layer === 'floor' ? 60 : 35) + 8);
                 return (
                   <g key={`${run.id}-${layer}-gap-${i}`} style={{ pointerEvents: 'none' }}>
                     <rect {...px(r)} fill="url(#planAmberHatch)" stroke={AMBER} strokeWidth={1} />
