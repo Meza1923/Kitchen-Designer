@@ -35,6 +35,20 @@ export type FridgeType = 'side_by_side' | 'french_door' | 'top_bottom';
 
 export type HandlePosition = 'top' | 'middle' | 'bottom';
 
+/** A flat colour (#24): hex "#rrggbb", matte (missing) or gloss. */
+export interface Paint {
+  hex: string;
+  finish?: 'matte' | 'gloss';
+}
+
+/** The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults (lib/colours.ts). */
+export interface ProjectColours {
+  countertop?: Paint;
+  floor?: Paint;
+  /** All the cabinets (fronts and sides); any cabinet or single front can have its own colour. */
+  cabinets?: Paint;
+}
+
 /** Project-wide door handle positions per cabinet kind (#18); missing means base top, wall bottom, tower middle. */
 export interface HandleDefaults {
   base?: HandlePosition;
@@ -116,6 +130,10 @@ export interface KitchenItem {
   ventilated?: boolean;
   /** Vegetable storage (#21), base cabinets with drawers: the ventilated drawers (0 = the top one). */
   ventDrawers?: number[];
+  /** Colours (#24): the whole cabinet (fronts and sides), overriding its kind's default. */
+  frontColour?: Paint;
+  /** Colours (#24): single doors / drawers by their index in `frontPanels`, overriding the cabinet's colour. */
+  partColours?: Record<string, Paint>;
 }
 
 /** A side of an island (#14), or a face of a partition ('a' / 'b'). */
@@ -182,6 +200,8 @@ export interface ProjectData {
   silenced?: string[];
   /** Door handle positions per cabinet kind (#18). */
   handleDefaults?: HandleDefaults;
+  /** The kitchen's colours (#24). */
+  colours?: ProjectColours;
 }
 
 export interface ProjectSummary {

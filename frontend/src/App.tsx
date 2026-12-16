@@ -12,6 +12,8 @@ import {
   Grid2x2,
   Image,
   Loader2,
+  Paintbrush,
+  PencilRuler,
   Printer,
   RectangleHorizontal,
   Redo2,
@@ -53,6 +55,8 @@ import { Palette, type Group } from './components/Palette';
 import { WallBar } from './components/WallBar';
 import { LoadModal } from './components/LoadModal';
 import { FrontsPanel } from './components/FrontsPanel';
+import { ColoursPanel, type ColourTarget } from './components/ColoursPanel';
+import { isPaintable, withColours } from './lib/colours';
 import { runName, setLang, t, useLang } from './lib/i18n';
 
 // three.js is only downloaded when the 3D view is first opened.
@@ -221,6 +225,18 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [view, setView] = useState<View>('plan');
+  // Colours mode (#24): a large 3D view and the colour panel; Structure is the normal editor.
+  const [mode, setMode] = useState<'structure' | 'colours'>('structure');
+  const [colourTarget, setColourTarget] = useState<ColourTarget>(null);
+  const colours = mode === 'colours';
+  const show3d = colours || view === '3d';
+  const pickedPart = useMemo(
+    () =>
+      colours && colourTarget && 'itemId' in colourTarget && colourTarget.part !== undefined
+        ? { itemId: colourTarget.itemId, part: colourTarget.part }
+        : null,
+    [colours, colourTarget],
+  );
   const importRef = useRef<HTMLInputElement>(null);
 
   const { data } = project;
@@ -551,7 +567,7 @@ export default function App() {
         else undo();
         return;
       }
-      if (!selected || view === '3d') return; // the 3D view only edits fronts
+      if (!selected || show3d) return; // the 3D view only edits fronts (and colours, #24)
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteItem(selected.id);
@@ -571,7 +587,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, selectedRun, wall, view, deleteItem, updateItem, undo, redo]);
+  }, [selected, selectedRun, wall, show3d, deleteItem, updateItem, undo, redo]);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -644,6 +660,29 @@ export default function App() {
           >
             {lang === 'he' ? 'English' : 'עברית'}
           </button>
+        </div>
+        {/* Structure / Colours (#24) */}
+        <div className="flex rounded border border-slate-600 p-0.5" role="tablist" aria-label={t('Mode')}>
+          {(
+            [
+              ['structure', 'Structure', PencilRuler],
+              ['colours', 'Colours', Paintbrush],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={mode === id}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium ${mode === id ? 'bg-sky-500 text-white' : 'text-slate-200 hover:bg-slate-700'}`}
+              onClick={() => {
+                setMode(id);
+                setColourTarget(null);
+                setSelectedId(null);
+              }}
+            >
+              <Icon size={13} /> {t(label)}
+            </button>
+          ))}
         </div>
         <input
           className="w-56 rounded border border-slate-600 bg-slate-700 px-2 py-1 text-sm text-white focus:border-sky-400 focus:outline-none"
@@ -722,7 +761,7 @@ export default function App() {
       </header>
 
       {/* The 3D view only edits cabinet fronts, so the wall/room settings and the catalog are hidden there. */}
-      {view !== '3d' && (
+      {!show3d && (
         <WallBar
           data={data}
           onActivate={(id) => {
@@ -801,9 +840,11 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {view !== '3d' && <Palette onAdd={addItem} extra={[CHAIRS]} />}
+        {!show3d && <Palette onAdd={addItem} extra={[CHAIRS]} />}
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <div className="absolute left-3 top-3 z-10 flex rounded border border-slate-300 bg-white p-0.5 shadow-sm">
+          <div
+            className={`absolute left-3 top-3 z-10 flex rounded border border-slate-300 bg-white p-0.5 shadow-sm ${colours ? 'hidden' : ''}`}
+          >
             {VIEWS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -814,7 +855,7 @@ export default function App() {
               </button>
             ))}
           </div>
-          {view === '3d' && (
+          {show3d && (
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-sm text-slate-400">
@@ -825,8 +866,27 @@ export default function App() {
               <Scene3D
                 data={data}
                 selectedId={selectedId}
-                onPick={(runId, itemId) => {
+                picked={pickedPart}
+                hint={
+                  colours
+                    ? t(
+                        'drag to orbit · right-drag to pan · scroll to zoom · click a front, the countertop or the floor to paint it',
+                      )
+                    : undefined
+                }
+                onPick={(runId, itemId, extra) => {
                   const item = data.walls.find((w) => w.id === runId)?.items.find((i) => i.id === itemId);
+                  if (colours) {
+                    // Colours mode (#24): pick a cabinet (and the front clicked), the countertop or the floor.
+                    if (runId && item && isPaintable(item)) {
+                      setSelectedId(item.id);
+                      setColourTarget({ runId, itemId: item.id, part: extra?.part });
+                    } else {
+                      setSelectedId(null);
+                      setColourTarget(extra?.area ? { area: extra.area } : null);
+                    }
+                    return;
+                  }
                   if (runId && item && (item.category === 'base_cabinet' || item.category === 'upper_cabinet'))
                     selectInPlan(runId, item.id);
                   else setSelectedId(null);
@@ -834,7 +894,7 @@ export default function App() {
               />
             </Suspense>
           )}
-          {(view === 'plan' || view === 'split') && (
+          {!colours && (view === 'plan' || view === 'split') && (
             <div className={view === 'split' ? 'min-h-0 flex-1 border-b border-slate-300' : 'min-h-0 flex-1'}>
               <PlanCanvas
                 data={data}
@@ -856,7 +916,7 @@ export default function App() {
               />
             </div>
           )}
-          {(view === 'elevation' || view === 'split') && (
+          {!colours && (view === 'elevation' || view === 'split') && (
             <div className="min-h-0 flex-1">
               <Canvas
                 wall={wall}
@@ -875,7 +935,20 @@ export default function App() {
           )}
         </main>
         <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-300 bg-white">
-          {view === '3d' ? (
+          {colours ? (
+            <ColoursPanel
+              data={data}
+              target={colourTarget}
+              onTarget={(next) => {
+                setColourTarget(next);
+                setSelectedId(next && 'itemId' in next ? next.itemId : null);
+              }}
+              onColours={(patch) =>
+                setData((d) => withColours(d, patch), { key: `colours:${Object.keys(patch).join(',')}` })
+              }
+              onItem={updateItem}
+            />
+          ) : view === '3d' ? (
             <FrontsPanel
               item={
                 selected && (selected.category === 'base_cabinet' || selected.category === 'upper_cabinet')

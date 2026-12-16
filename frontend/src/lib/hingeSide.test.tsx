@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { KitchenItem } from '../types';
 import { createItem } from './defaults';
 import { describeItem } from './export';
-import { frontPanels } from './scene3d';
+import { frontPanels } from './fronts';
 import { ItemShape } from '../components/ItemShape';
 
 const item = (p: Partial<KitchenItem>): KitchenItem => ({ ...createItem(p.category ?? 'base_cabinet'), ...p });

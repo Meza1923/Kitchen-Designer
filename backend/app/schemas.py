@@ -35,6 +35,22 @@ FridgeType = Literal["side_by_side", "french_door", "top_bottom"]
 HandlePosition = Literal["top", "middle", "bottom"]
 
 
+class Paint(BaseModel):
+    """A flat colour (#24): hex "#rrggbb", matte (default) or gloss."""
+
+    hex: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    finish: Optional[Literal["matte", "gloss"]] = None
+
+
+class ProjectColours(BaseModel):
+    """The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults."""
+
+    countertop: Optional[Paint] = None
+    floor: Optional[Paint] = None
+    # All the cabinets (fronts and sides); a cabinet or a single front can override it
+    cabinets: Optional[Paint] = None
+
+
 class TallZoneConfig(BaseModel):
     id: str
     type: TallZoneType
@@ -78,6 +94,9 @@ class KitchenItem(BaseModel):
     # Vegetable storage (#21), base cabinets: a ventilated door cupboard, or which drawers (0 = top) are ventilated
     ventilated: Optional[bool] = None
     ventDrawers: Optional[list[int]] = None
+    # Colours (#24): the whole cabinet, and single fronts by their index (see frontPanels in the client)
+    frontColour: Optional[Paint] = None
+    partColours: Optional[dict[str, Paint]] = None
 
 
 class HandleDefaults(BaseModel):
@@ -138,6 +157,7 @@ class ProjectData(BaseModel):
     # Warnings the user chose to silence (#16): keys from the client's violationKey
     silenced: Optional[list[str]] = None
     handleDefaults: Optional[HandleDefaults] = None
+    colours: Optional[ProjectColours] = None  # #24
 
 
 def default_project_data() -> ProjectData:
