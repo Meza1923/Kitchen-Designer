@@ -38,6 +38,12 @@ Every feature, past and future. Status values: `Planned` · `In progress` · `In
 - **Decided (owner, 2026-12-16):** one setting per wall; the fridge stays against the wall; tall towers move forward with the base cabinets. Wall cabinets, hood and sockets stay on the wall.
 - **Done when:** the wall bar has the setting; plan, 3D and PDF show the cabinets off the wall with the countertop reaching back to it; rules measure from the new fronts; the fridge shows how its front compares with the cabinet fronts.
 
+### Handoff: #23 follow-up (branch `feat/23-wall-offset-pdf`)
+
+- **What changed:** every wall with a From wall distance is named in the exports as "cabinets 10 cm from the wall" (Hebrew added): Print/PDF floor plan header (`planMeta`) and that wall's elevation header (`elevationMeta`); the elevation PNG header; and the plan PNG's run summary (`runSummaryRows`). Review finding R28: the PDF has had no summary table since #27, so the first version only reached the PNG.
+- **How to check:** set From wall on a wall → Print / PDF → the line under "Floor Plan" and under that wall's title.
+- **Checked:** all checks (257 frontend tests, 3 new in `lib/wallOffset.test.ts`, one runs `printPdf` with a stubbed window and checks the written HTML; 12 backend tests). Not opened in the browser's print dialog.
+
 ### Handoff: #23 (branch `feat/23-wall-offset`)
 
 - **Data:** `WallRun.wallOffsetCm` (walls only, 0–50, missing = 0); backend schema and generated types updated.
@@ -86,5 +92,7 @@ Still-open limits carried over from pruned feature details (not yet tracked in `
 - 2026-12-16: Added #23 (distance from the wall) with the owner's decisions; built on `feat/23-wall-offset`, in review.
 - 2026-12-16: #23 extended (owner request): one-click Line up on the fridge and a gap label in the plan.
 - 2026-12-16: #23 Done (owner approved; merged to `main`).
+- 2026-12-16: #23 follow-up on `feat/23-wall-offset-pdf`: the PDF names each wall's distance from the wall (review finding R28); in review.
+- 2026-12-16: #23 follow-up Done (owner approved; merged to `main`).
 - 2026-12-16: Pruned finished details and handoff for merged #21 (known limits carried over).
 - 2026-12-16: Pruned finished details and handoff for merged #22 (known limits carried over).
