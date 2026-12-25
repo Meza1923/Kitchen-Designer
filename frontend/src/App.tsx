@@ -856,43 +856,61 @@ export default function App() {
             ))}
           </div>
           {show3d && (
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                  {t('Loading 3D view…')}
-                </div>
-              }
-            >
-              <Scene3D
-                data={data}
-                selectedId={selectedId}
-                picked={pickedPart}
-                hint={
-                  colours
-                    ? t(
-                        'drag to orbit · right-drag to pan · scroll to zoom · click a front, the countertop or the floor to paint it',
-                      )
-                    : undefined
+            <div className="min-h-0 flex-1">
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    {t('Loading 3D view…')}
+                  </div>
                 }
-                onPick={(runId, itemId, extra) => {
-                  const item = data.walls.find((w) => w.id === runId)?.items.find((i) => i.id === itemId);
-                  if (colours) {
-                    // Colours mode (#24): pick a cabinet (and the front clicked), the countertop or the floor.
-                    if (runId && item && isPaintable(item)) {
-                      setSelectedId(item.id);
-                      setColourTarget({ runId, itemId: item.id, part: extra?.part });
-                    } else {
-                      setSelectedId(null);
-                      setColourTarget(extra?.area ? { area: extra.area } : null);
-                    }
-                    return;
+              >
+                <Scene3D
+                  data={data}
+                  selectedId={selectedId}
+                  picked={pickedPart}
+                  realistic={colours}
+                  hint={
+                    colours
+                      ? t(
+                          'drag to orbit · right-drag to pan · scroll to zoom · click a front, the countertop, the floor or a wall to paint it',
+                        )
+                      : undefined
                   }
-                  if (runId && item && (item.category === 'base_cabinet' || item.category === 'upper_cabinet'))
-                    selectInPlan(runId, item.id);
-                  else setSelectedId(null);
-                }}
-              />
-            </Suspense>
+                  onPick={(runId, itemId, extra) => {
+                    const item = data.walls.find((w) => w.id === runId)?.items.find((i) => i.id === itemId);
+                    if (colours) {
+                      // Colours mode (#24): pick a cabinet (and the front clicked), the countertop or the floor.
+                      if (runId && item && isPaintable(item)) {
+                        setSelectedId(item.id);
+                        setColourTarget({ runId, itemId: item.id, part: extra?.part });
+                      } else {
+                        setSelectedId(null);
+                        setColourTarget(extra?.area ? { area: extra.area } : null);
+                      }
+                      return;
+                    }
+                    if (runId && item && (item.category === 'base_cabinet' || item.category === 'upper_cabinet'))
+                      selectInPlan(runId, item.id);
+                    else setSelectedId(null);
+                  }}
+                />
+              </Suspense>
+            </div>
+          )}
+          {colours && (
+            // Colours mode (#24): the colour dock along the bottom, one tab and panel per thing to paint.
+            <ColoursPanel
+              data={data}
+              target={colourTarget}
+              onTarget={(next) => {
+                setColourTarget(next);
+                setSelectedId(next && 'itemId' in next ? next.itemId : null);
+              }}
+              onColours={(patch) =>
+                setData((d) => withColours(d, patch), { key: `colours:${Object.keys(patch).join(',')}` })
+              }
+              onItem={updateItem}
+            />
           )}
           {!colours && (view === 'plan' || view === 'split') && (
             <div className={view === 'split' ? 'min-h-0 flex-1 border-b border-slate-300' : 'min-h-0 flex-1'}>
@@ -934,86 +952,79 @@ export default function App() {
             </div>
           )}
         </main>
-        <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-300 bg-white">
-          {colours ? (
-            <ColoursPanel
-              data={data}
-              target={colourTarget}
-              onTarget={(next) => {
-                setColourTarget(next);
-                setSelectedId(next && 'itemId' in next ? next.itemId : null);
-              }}
-              onColours={(patch) =>
-                setData((d) => withColours(d, patch), { key: `colours:${Object.keys(patch).join(',')}` })
-              }
-              onItem={updateItem}
-            />
-          ) : view === '3d' ? (
-            <FrontsPanel
-              item={
-                selected && (selected.category === 'base_cabinet' || selected.category === 'upper_cabinet')
-                  ? selected
-                  : null
-              }
-              onChange={(patch) => selected && updateItem(selected.id, patch)}
-            />
-          ) : selected ? (
-            <Inspector
-              key={selected.id}
-              wall={selectedRun ?? wall}
-              walls={data.walls}
-              room={data.room}
-              item={selected}
-              onChange={(patch) => updateItem(selected.id, patch)}
-              onMoveToWall={(target) => moveItemToWall(selected.id, target)}
-              onDuplicate={() => duplicateItem(selected)}
-              onDelete={() => deleteItem(selected.id)}
-              problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
-              onSilence={(v) => silenceProblem(v, true)}
-              onFix={applyFix}
-              zoneId={zoneId}
-              onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
-              handleDefaults={data.handleDefaults}
-              onHandleDefault={applyHandleToAll}
-              onUpdateWall={(patch) => {
-                const target = selectedRun ?? wall;
-                updateWall(target.id, (w) => ({ ...w, ...patch }), `run:${target.id}:${Object.keys(patch).join(',')}`);
-              }}
-            />
-          ) : (
-            <>
-              {activeIsland && (
-                <IslandPanel
-                  data={data}
-                  island={activeIsland}
-                  face={activeFace}
-                  onFace={workOnIslandSide}
-                  onUpdateIsland={(patch) =>
-                    updateWall(
-                      activeIsland.id,
-                      (w) => ({ ...w, ...patch }),
-                      `run:${activeIsland.id}:${Object.keys(patch).join(',')}`,
-                    )
-                  }
-                  onLayout={(layout) => setData((d) => applyIslandLayout(d, activeIsland.id, layout))}
-                  onAddChair={addChair}
-                />
-              )}
-              <WallOverview
-                wall={wall}
-                violations={violations}
-                onSelect={setSelectedId}
-                onSelectProblem={selectInPlan}
-                onFix={applyFix}
-                onFixAll={applyFixes}
-                silenced={silencedViolations}
-                onSilence={silenceProblem}
-                symmetry={symmetry}
-                onFixSymmetry={applySymmetryFixes}
+        {!colours && (
+          <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-300 bg-white">
+            {view === '3d' ? (
+              <FrontsPanel
+                item={
+                  selected && (selected.category === 'base_cabinet' || selected.category === 'upper_cabinet')
+                    ? selected
+                    : null
+                }
+                onChange={(patch) => selected && updateItem(selected.id, patch)}
               />
-            </>
-          )}
-        </aside>
+            ) : selected ? (
+              <Inspector
+                key={selected.id}
+                wall={selectedRun ?? wall}
+                walls={data.walls}
+                room={data.room}
+                item={selected}
+                onChange={(patch) => updateItem(selected.id, patch)}
+                onMoveToWall={(target) => moveItemToWall(selected.id, target)}
+                onDuplicate={() => duplicateItem(selected)}
+                onDelete={() => deleteItem(selected.id)}
+                problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
+                onSilence={(v) => silenceProblem(v, true)}
+                onFix={applyFix}
+                zoneId={zoneId}
+                onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
+                handleDefaults={data.handleDefaults}
+                onHandleDefault={applyHandleToAll}
+                onUpdateWall={(patch) => {
+                  const target = selectedRun ?? wall;
+                  updateWall(
+                    target.id,
+                    (w) => ({ ...w, ...patch }),
+                    `run:${target.id}:${Object.keys(patch).join(',')}`,
+                  );
+                }}
+              />
+            ) : (
+              <>
+                {activeIsland && (
+                  <IslandPanel
+                    data={data}
+                    island={activeIsland}
+                    face={activeFace}
+                    onFace={workOnIslandSide}
+                    onUpdateIsland={(patch) =>
+                      updateWall(
+                        activeIsland.id,
+                        (w) => ({ ...w, ...patch }),
+                        `run:${activeIsland.id}:${Object.keys(patch).join(',')}`,
+                      )
+                    }
+                    onLayout={(layout) => setData((d) => applyIslandLayout(d, activeIsland.id, layout))}
+                    onAddChair={addChair}
+                  />
+                )}
+                <WallOverview
+                  wall={wall}
+                  violations={violations}
+                  onSelect={setSelectedId}
+                  onSelectProblem={selectInPlan}
+                  onFix={applyFix}
+                  onFixAll={applyFixes}
+                  silenced={silencedViolations}
+                  onSilence={silenceProblem}
+                  symmetry={symmetry}
+                  onFixSymmetry={applySymmetryFixes}
+                />
+              </>
+            )}
+          </aside>
+        )}
       </div>
 
       {showLoad && (

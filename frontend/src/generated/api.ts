@@ -176,6 +176,8 @@ export interface components {
             finish?: ("matte" | "gloss") | null;
             /** Hex */
             hex: string;
+            /** Texture */
+            texture?: ("wood" | "marble" | "quartz" | "concrete" | "planks" | "tiles") | null;
         };
         /** PlanPoint */
         PlanPoint: {
@@ -189,9 +191,23 @@ export interface components {
          * @description The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.
          */
         ProjectColours: {
+            backsplash?: components["schemas"]["Paint"] | null;
+            /** Backsplashheightcm */
+            backsplashHeightCm?: number | null;
+            /** Backsplashown */
+            backsplashOwn?: boolean | null;
             cabinets?: components["schemas"]["Paint"] | null;
             countertop?: components["schemas"]["Paint"] | null;
+            /** Doorstyle */
+            doorStyle?: ("flat" | "shaker") | null;
             floor?: components["schemas"]["Paint"] | null;
+            /** Handles */
+            handles?: ("chrome" | "steel" | "black" | "brass") | null;
+            /** Ledstrips */
+            ledStrips?: boolean | null;
+            /** Pendants */
+            pendants?: boolean | null;
+            walls?: components["schemas"]["Paint"] | null;
         };
         /** ProjectCreate */
         ProjectCreate: {

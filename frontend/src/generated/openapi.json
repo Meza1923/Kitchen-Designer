@@ -473,6 +473,25 @@
             "pattern": "^#[0-9a-fA-F]{6}$",
             "title": "Hex",
             "type": "string"
+          },
+          "texture": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wood",
+                  "marble",
+                  "quartz",
+                  "concrete",
+                  "planks",
+                  "tiles"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texture"
           }
         },
         "required": [
@@ -502,6 +521,40 @@
       "ProjectColours": {
         "description": "The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.",
         "properties": {
+          "backsplash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "backsplashHeightCm": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backsplashheightcm"
+          },
+          "backsplashOwn": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backsplashown"
+          },
           "cabinets": {
             "anyOf": [
               {
@@ -522,7 +575,71 @@
               }
             ]
           },
+          "doorStyle": {
+            "anyOf": [
+              {
+                "enum": [
+                  "flat",
+                  "shaker"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doorstyle"
+          },
           "floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handles": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chrome",
+                  "steel",
+                  "black",
+                  "brass"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handles"
+          },
+          "ledStrips": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledstrips"
+          },
+          "pendants": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendants"
+          },
+          "walls": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Paint"

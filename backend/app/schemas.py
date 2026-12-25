@@ -40,6 +40,8 @@ class Paint(BaseModel):
 
     hex: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     finish: Optional[Literal["matte", "gloss"]] = None
+    # A material look (#25) drawn over the colour; missing means a plain colour
+    texture: Optional[Literal["wood", "marble", "quartz", "concrete", "planks", "tiles"]] = None
 
 
 class ProjectColours(BaseModel):
@@ -49,6 +51,17 @@ class ProjectColours(BaseModel):
     floor: Optional[Paint] = None
     # All the cabinets (fronts and sides); a cabinet or a single front can override it
     cabinets: Optional[Paint] = None
+    # #25: wall colour, backsplash (missing = none), handle finish, door style and lights
+    walls: Optional[Paint] = None
+    backsplash: Optional[Paint] = None
+    # Backsplash colour: missing = the countertop's colour and material; true = its own (`backsplash`)
+    backsplashOwn: Optional[bool] = None
+    # Backsplash height above the countertop (cm); missing = up to the wall cabinets
+    backsplashHeightCm: Optional[float] = Field(default=None, ge=1, le=200)
+    handles: Optional[Literal["chrome", "steel", "black", "brass"]] = None
+    doorStyle: Optional[Literal["flat", "shaker"]] = None
+    ledStrips: Optional[bool] = None
+    pendants: Optional[bool] = None
 
 
 class TallZoneConfig(BaseModel):

@@ -39,7 +39,14 @@ export type HandlePosition = 'top' | 'middle' | 'bottom';
 export interface Paint {
   hex: string;
   finish?: 'matte' | 'gloss';
+  /** A material look drawn over the colour (#25); missing means a plain colour. */
+  texture?: TextureKind;
 }
+
+/** Material looks (#25), generated in code: fronts wood; countertop marble / quartz / concrete / wood; floor planks /
+ * tiles / concrete; backsplash tiles / marble. */
+export type TextureKind = 'wood' | 'marble' | 'quartz' | 'concrete' | 'planks' | 'tiles';
+export type HandleFinish = 'chrome' | 'steel' | 'black' | 'brass';
 
 /** The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults (lib/colours.ts). */
 export interface ProjectColours {
@@ -47,6 +54,22 @@ export interface ProjectColours {
   floor?: Paint;
   /** All the cabinets (fronts and sides); any cabinet or single front can have its own colour. */
   cabinets?: Paint;
+  /** #25: the room's walls. */
+  walls?: Paint;
+  /** #25: a backsplash on the wall between the countertop and the wall cabinets; missing means none. */
+  backsplash?: Paint;
+  /** #25: true = the backsplash has its own colour (`backsplash`); missing = the countertop's colour and material. */
+  backsplashOwn?: boolean;
+  /** #25: backsplash height above the countertop (cm), never past the wall cabinets; missing = up to them. */
+  backsplashHeightCm?: number;
+  /** #25: handle finish (missing: brushed steel). */
+  handles?: HandleFinish;
+  /** #25: door style of every cabinet front (missing: flat). */
+  doorStyle?: 'flat' | 'shaker';
+  /** #25: LED strips under the wall cabinets (missing: on). */
+  ledStrips?: boolean;
+  /** #25: pendant lights over each island (missing: on). */
+  pendants?: boolean;
 }
 
 /** Project-wide door handle positions per cabinet kind (#18); missing means base top, wall bottom, tower middle. */

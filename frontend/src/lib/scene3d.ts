@@ -1,7 +1,21 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { HandleDefaults, KitchenItem, Paint, ProjectColours, ProjectData, WallRun } from '../types';
-import { areaPaint, cabinetPaint, hexToNumber, paintOf, partPaint, type Area } from './colours';
+import {
+  areaPaint,
+  backsplashPaint,
+  backsplashHeight,
+  cabinetPaint,
+  doorStyle,
+  handleFinish,
+  hexToNumber,
+  ledStrips,
+  paintOf,
+  partPaint,
+  pendants,
+  type Area,
+} from './colours';
+import { materialTexture, tileCm, worldUVs } from './materials3d';
 import { frontPanels, type Panel } from './fronts';
 import {
   boxHeight,
@@ -76,6 +90,9 @@ const FINISHES = {
   screen: { color: 0x0f172a, roughness: 0.1, emissive: 0x38bdf8, emissiveIntensity: 0.55 },
   led: { color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 1 },
   ceramic: { color: 0xffffff, roughness: 0.45 },
+  // Handle finishes (#25)
+  matteBlack: { color: 0x1f2328, metalness: 0.2, roughness: 0.55 },
+  brass: { color: 0xc6a15b, metalness: 0.9, roughness: 0.32 },
   waterGlass: { color: 0xbae6fd, roughness: 0.05, opacity: 0.45, depthWrite: false },
 } satisfies Record<string, THREE.MeshStandardMaterialParameters>;
 type Finish = keyof typeof FINISHES;
@@ -90,6 +107,8 @@ type BoxOptions = {
   run?: WallRun;
   part?: number;
   area?: Area;
+  /** A ready material instead of the colour (handles, #25). */
+  material?: THREE.Material;
 };
 
 /** A front picked in the Colours mode (#24): outlined in amber. */
@@ -114,7 +133,15 @@ class Builder {
     readonly colours: ProjectColours | undefined = undefined,
     /** The front picked in the Colours mode (#24). */
     readonly picked: PickedPart | null = null,
+    /** Dark outlines on every edge; off in the Colours mode for a realistic look (#25). */
+    readonly outlines = true,
   ) {}
+
+  /** The handle material for the project's handle finish (#25). */
+  handle() {
+    const f = handleFinish(this.colours);
+    return this.finish(f === 'black' ? 'matteBlack' : f);
+  }
 
   /** Outline of a picked front (#24), drawn just outside it. */
   partOutline(parent: THREE.Object3D, r: Rect, y0: number, y1: number) {
@@ -234,8 +261,33 @@ class Builder {
     parent.add(mesh);
   }
 
+  /** Box-mapped UVs at real scale for a material look (#25); plain colours need none. */
+  texture(geom: THREE.BufferGeometry, color: Colour, at: THREE.Vector3, area?: string) {
+    if (typeof color === 'object' && color.texture) worldUVs(geom, tileCm(color.texture, area), at);
+  }
+
+  /** A painted slab with slightly rounded edges (countertops, #25), pickable as `area`. */
+  slab(parent: THREE.Object3D, r: Rect, y0: number, y1: number, color: Colour, area: Area) {
+    const h = y1 - y0;
+    if (r.w <= 0.01 || r.h <= 0.01 || h <= 0.01) return;
+    const geom = new RoundedBoxGeometry(r.w, h, r.h, 2, Math.min(0.6, h / 2, r.w / 2, r.h / 2));
+    const mesh = new THREE.Mesh(geom, this.mat(color, 1, area));
+    mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    this.texture(geom, color, mesh.position, area);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData = { area };
+    parent.add(mesh);
+    if (this.outlines) {
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, h, r.h)), this.edge);
+      lines.position.copy(mesh.position);
+      lines.raycast = () => {};
+      parent.add(lines);
+    }
+  }
+
   /** Dark outline of a box (blue when `item` is selected), for shapes built from several edge-less pieces. */
   edges(parent: THREE.Object3D, r: Rect, y0: number, y1: number, item?: KitchenItem) {
+    if (!this.outlines && item?.id !== this.selectedId) return; // the Colours mode draws no outlines (#25)
     const h = y1 - y0;
     const lines = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, h, r.h)),
@@ -258,15 +310,18 @@ class Builder {
     parent.add(lines);
   }
 
-  mat(color: Colour, opacity = 1) {
+  mat(color: Colour, opacity = 1, area?: string) {
     // A painted colour (#24) may be gloss: smoother, and reflecting the room when there is an environment map.
     const gloss = typeof color === 'object' && color.finish === 'gloss';
     const value = typeof color === 'object' ? hexToNumber(color.hex) : color;
-    const key = `${value}:${opacity}:${gloss}`;
+    // A material look (#25) carries the colour in its texture.
+    const map = typeof color === 'object' && color.texture ? materialTexture(color.texture, color.hex, area) : null;
+    const key = `${value}:${opacity}:${gloss}:${map?.uuid ?? ''}`;
     let m = this.mats.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
-        color: value,
+        color: map ? 0xffffff : value,
+        map,
         roughness: gloss ? 0.22 : 0.85,
         metalness: 0,
         transparent: opacity < 1,
@@ -283,13 +338,14 @@ class Builder {
     const h = y1 - y0;
     if (r.w <= 0.01 || r.h <= 0.01 || h <= 0.01) return;
     const geom = new THREE.BoxGeometry(r.w, h, r.h);
-    const mesh = new THREE.Mesh(geom, this.mat(color, o.opacity));
+    const mesh = new THREE.Mesh(geom, o.material ?? this.mat(color, o.opacity, o.area));
     mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    this.texture(geom, color, mesh.position, o.area);
     mesh.castShadow = mesh.receiveShadow = (o.opacity ?? 1) === 1;
     if (o.item) mesh.userData = { itemId: o.item.id, runId: o.run?.id, part: o.part };
     else if (o.area) mesh.userData = { area: o.area };
     parent.add(mesh);
-    if (o.edges !== false) {
+    if (o.edges !== false && (this.outlines || (o.item && o.item.id === this.selectedId))) {
       const lines = new THREE.LineSegments(
         new THREE.EdgesGeometry(geom),
         o.item?.id === this.selectedId ? this.edgeSelected : this.edge,
@@ -358,6 +414,31 @@ function latticeFront(
   b.lattice(group, localRect(f, x0, x1, depth - 1.2, depth - 0.8), y0, y1, x1 - x0, o);
 }
 
+/**
+ * A shaker front (#25): a frame of rails at full thickness around a recessed centre panel. All of it carries the
+ * front's colour and index, so it paints and picks like a flat front.
+ */
+function shakerFront(
+  b: Builder,
+  group: THREE.Object3D,
+  f: Frame,
+  depth: number,
+  p: Panel,
+  paint: Colour,
+  o: { item: KitchenItem; run: WallRun; part: number },
+) {
+  const rail = Math.min(7, Math.max(4, Math.min(p.a1 - p.a0, p.y1 - p.y0) * 0.14));
+  const [x0, x1, y0, y1] = [p.a0 + rail, p.a1 - rail, p.y0 + rail, p.y1 - rail];
+  const piece = (ax: number, bx: number, ya: number, yb: number, front = depth) =>
+    b.box(group, localRect(f, ax, bx, depth - FRONT, front), ya, yb, paint, { ...o, edges: false });
+  piece(p.a0, p.a1, y1, p.y1); // top rail
+  piece(p.a0, p.a1, p.y0, y0); // bottom rail
+  piece(p.a0, x0, y0, y1); // stiles
+  piece(x1, p.a1, y0, y1);
+  piece(x0, x1, y0, y1, depth - 0.8); // the panel, set back 0.8 cm
+  b.edges(group, localRect(f, p.a0, p.a1, depth - FRONT, depth), p.y0, p.y1, o.item);
+}
+
 function addPanels(
   b: Builder,
   group: THREE.Object3D,
@@ -378,6 +459,8 @@ function addPanels(
     const paint = p.color ?? partPaint(b.colours, item, part);
     const front = localRect(f, p.a0, p.a1, depth - FRONT, depth);
     if (p.vent) latticeFront(b, group, f, depth, p, { item, run, part }, paint);
+    else if (doorStyle(b.colours) === 'shaker' && w >= 20 && h >= 20)
+      shakerFront(b, group, f, depth, p, paint, { item, run, part });
     else b.box(group, front, p.y0, p.y1, paint, { item, run, part });
     if (b.picked?.itemId === item.id && b.picked.part === part) b.partOutline(group, front, p.y0, p.y1);
     if (p.window) {
@@ -400,7 +483,7 @@ function addPanels(
         cy - 0.6,
         cy + 0.6,
         C.handle,
-        { edges: false, item, run, part },
+        { edges: false, item, run, part, material: b.handle() },
       );
     } else {
       const ax = p.hinge === 'right' ? p.a0 + 4 : p.a1 - 4;
@@ -412,6 +495,7 @@ function addPanels(
         item,
         run,
         part,
+        material: b.handle(),
       });
     }
   });
@@ -552,7 +636,12 @@ function singleFront(
   const [a0, a1, d] = [item.x, item.x + item.width, item.depth];
   b.box(group, localRect(f, a0, a1, 0, d - FRONT), y0, y1, cabinetPaint(b.colours, item), { item, run });
   const front = localRect(f, a0 + 0.2, a1 - 0.2, d - FRONT, d);
-  b.box(group, front, y0 + 0.2, y1 - 0.2, partPaint(b.colours, item, 0), { item, run, part: 0 });
+  const paint = partPaint(b.colours, item, 0);
+  const o = { item, run, part: 0 };
+  // Shaker doors (#25) apply to the integrated dishwasher and pull-out trash too, so they match their neighbours (R32).
+  if (doorStyle(b.colours) === 'shaker' && a1 - a0 >= 20 && y1 - y0 >= 20)
+    shakerFront(b, group, f, d, { a0: a0 + 0.2, a1: a1 - 0.2, y0: y0 + 0.2, y1: y1 - 0.2 }, paint, o);
+  else b.box(group, front, y0 + 0.2, y1 - 0.2, paint, o);
   if (b.picked?.itemId === item.id && b.picked.part === 0) b.partOutline(group, front, y0 + 0.2, y1 - 0.2);
 }
 
@@ -743,7 +832,11 @@ function addItem(
       // Integrated: a cabinet front like the units beside it, with its handle near the top.
       singleFront(b, group, f, item, run, y0 + tk, y1);
       const hw = item.width * 0.25;
-      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, { ...o, edges: false });
+      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, {
+        ...o,
+        edges: false,
+        material: b.handle(),
+      });
       return;
     }
     case 'trash_cabinet': {
@@ -751,7 +844,11 @@ function addItem(
       if (tk > 0) b.box(group, localRect(f, a0 + 0.5, a1 - 0.5, 0, d - 6), y0, y0 + tk, C.plinth, o);
       singleFront(b, group, f, item, run, y0 + tk, y1);
       const hw = item.width * 0.25;
-      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, { ...o, edges: false });
+      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, {
+        ...o,
+        edges: false,
+        material: b.handle(),
+      });
       return;
     }
     case 'sink': {
@@ -1029,8 +1126,9 @@ function addWall(b: Builder, root: THREE.Group, data: ProjectData, run: WallRun)
   // A partition's body is built once, from side A (side B only adds what is on its face).
   const body = !(run.kind === 'partition' && run.face === 'b');
 
+  // The room's walls take the wall colour (#25) and can be clicked to paint it.
   const piece = (x0: number, x1: number, y0: number, y1: number) =>
-    body && b.box(group, localRect(f, x0, x1, -T, 0), y0, y1, C.wall);
+    body && b.box(group, localRect(f, x0, x1, -T, 0), y0, y1, paintOf(b.colours, 'walls'), { area: 'walls' });
   const openings = run.items.filter((i) => isOpening(i.category)).sort((p, q) => p.x - q.x);
   let cursor = start;
   for (const op of openings) {
@@ -1087,6 +1185,8 @@ function addWall(b: Builder, root: THREE.Group, data: ProjectData, run: WallRun)
       );
     }
   }
+  // The backsplash belongs to the wall, so it hides with it in the dollhouse view (R30).
+  addBacksplash(b, group, f, run);
   root.add(group);
 }
 
@@ -1103,19 +1203,98 @@ function addStool(b: Builder, root: THREE.Object3D, c: Pt, st: KitchenItem, run:
   if (st.id === b.selectedId) b.outline(root, { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r }, 0, seat);
 }
 
+/**
+ * A backsplash (#25) on the wall behind each countertop of a wall run, in the countertop's colour unless it has its
+ * own. It rises to the chosen height, never past the wall cabinets, hood or a window above it; without a chosen height
+ * it reaches them, or 60 cm where there are none. Pickable as the 'backsplash' area.
+ */
+function addBacksplash(b: Builder, group: THREE.Object3D, f: Frame, run: WallRun) {
+  const paint = backsplashPaint(b.colours);
+  if (!paint || run.kind === 'island') return;
+  const height = backsplashHeight(b.colours);
+  // It stops under wall cabinets, the hood and windows (it never covers the glass; R30).
+  const above = run.items.filter((i) => ['upper_cabinet', 'hood', 'window'].includes(i.category));
+  for (const c of computeCountertops(run)) {
+    const y0 = c.y + c.thickness;
+    // Split the slab where the height of what hangs above it changes.
+    const cuts = [c.x, c.x + c.width, ...above.flatMap((u) => [u.x, u.x + u.width])]
+      .filter((x) => x >= c.x && x <= c.x + c.width)
+      .sort((p, q) => p - q);
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const [x0, x1] = [cuts[k], cuts[k + 1]];
+      if (x1 - x0 < 0.5) continue;
+      const over = above.filter((u) => u.x < x1 - 0.1 && u.x + u.width > x0 + 0.1 && u.y > y0);
+      const cap = over.length ? Math.min(...over.map((u) => u.y)) : Infinity;
+      const y1 = Math.min(cap, y0 + (height ?? (over.length ? Infinity : 60)));
+      if (y1 - y0 < Math.min(5, height ?? 5)) continue; // no slivers squeezed under a low window
+
+      b.box(group, localRect(f, x0, x1, 0, 0.6), y0, y1, paint, { area: 'backsplash', edges: false });
+    }
+  }
+}
+
+/** LED strips (#25) under the front edge of each wall cabinet, lighting the countertop below. */
+function addLedStrips(b: Builder, group: THREE.Object3D, f: Frame, run: WallRun) {
+  for (const u of run.items.filter((i) => i.category === 'upper_cabinet')) {
+    const strip = localRect(f, u.x + 2, u.x + u.width - 2, u.depth - 4, u.depth - 2.5);
+    b.roundedBox(group, strip, u.y - 0.4, u.y, b.finish('led'), 0.2);
+    const light = new THREE.RectAreaLight(0xfff1d6, 6, u.width - 4, 3);
+    const c = toPlan(f, u.x + u.width / 2, u.depth - 3.2);
+    light.position.set(c.x, u.y - 0.5, c.y);
+    // Facing down, its width runs along the wall: "up" is the wall's normal, so local X follows the wall (R31).
+    light.up.set(f.n.x, 0, f.n.y);
+    light.lookAt(c.x, 0, c.y);
+    group.add(light);
+  }
+}
+
+/** Pendant lamps (#25) over an island's countertop: a cord from the ceiling, a shade, and a warm light. */
+function addPendants(b: Builder, root: THREE.Object3D, isl: WallRun, top: number, ceiling: number) {
+  const r = islandRect(isl);
+  const along = r.w >= r.h;
+  const length = along ? r.w : r.h;
+  const n = Math.max(1, Math.min(3, Math.round(length / 90)));
+  const shadeY = Math.min(ceiling - 20, top + 75);
+  const shade = b.finish('matteBlack');
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    const p = along ? { x: r.x + r.w * t, y: r.y + r.h / 2 } : { x: r.x + r.w / 2, y: r.y + r.h * t };
+    b.cylinder(root, p, (ceiling + shadeY + 18) / 2, 0.3, ceiling - shadeY - 18, shade, null); // cord
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(4, 14, 18, 32, 1, true), shade);
+    (cone.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    cone.position.set(p.x, shadeY + 9, p.y); // casts no shadow: the overhead sun would drop discs on the top
+    root.add(cone);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 12), b.finish('led'));
+    bulb.position.set(p.x, shadeY + 3, p.y);
+    root.add(bulb);
+    const light = new THREE.PointLight(0xffd6a0, 1200, 400, 2);
+    light.position.set(p.x, shadeY, p.y);
+    root.add(light);
+  }
+}
+
+/** How the model is drawn: the Colours mode is realistic (#25): no outlines and no floor grid. */
+export interface BuildOptions {
+  picked?: PickedPart | null;
+  realistic?: boolean;
+}
+
 export function buildKitchen(
   data: ProjectData,
   selectedId: string | null,
   envMap: THREE.Texture | null = null,
-  picked: PickedPart | null = null,
+  { picked = null, realistic = false }: BuildOptions = {},
 ): THREE.Group {
-  const b = new Builder(selectedId, envMap, data.colours, picked);
+  const b = new Builder(selectedId, envMap, data.colours, picked, !realistic);
   const root = new THREE.Group();
   const { room } = data;
 
   // Floor in the room's outline (plan Y is three Z; the shape is drawn in X / −Y and turned flat).
   const shape = new THREE.Shape(roomOutline(room).map((p) => new THREE.Vector2(p.x, -p.y)));
-  const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), b.mat(areaPaint(data.colours, 'floor')));
+  const floorPaint = areaPaint(data.colours, 'floor');
+  const floorGeom = new THREE.ShapeGeometry(shape);
+  b.texture(floorGeom, floorPaint, new THREE.Vector3(), 'floor'); // planks / tiles at real size (#25)
+  const floor = new THREE.Mesh(floorGeom, b.mat(floorPaint, 1, 'floor'));
   floor.userData = { area: 'floor' }; // paintable (#24)
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -1128,7 +1307,7 @@ export function buildKitchen(
   );
   grid.position.set(room.widthCm / 2, 0.05, room.depthCm / 2);
   grid.raycast = () => {};
-  root.add(grid);
+  if (!realistic) root.add(grid);
 
   for (const run of data.walls) {
     if (run.kind === 'wall' && run.removed) continue;
@@ -1149,10 +1328,9 @@ export function buildKitchen(
     if (run.kind !== 'island') {
       const slabs = computeCountertops(run); // same order as countertopRects
       countertopRects(f, run).forEach((r, i) =>
-        b.box(group, r, slabs[i].y, slabs[i].y + slabs[i].thickness, areaPaint(b.colours, 'countertop'), {
-          area: 'countertop',
-        }),
+        b.slab(group, r, slabs[i].y, slabs[i].y + slabs[i].thickness, areaPaint(b.colours, 'countertop'), 'countertop'),
       );
+      if (ledStrips(b.colours)) addLedStrips(b, group, f, run);
     }
     root.add(group);
   }
@@ -1165,7 +1343,8 @@ export function buildKitchen(
     const designed = sides.some((r) => r.items.some((i) => layerOf(i.category) === 'floor' && i.depth > 0));
     if (!designed) continue;
     const counter = areaPaint(b.colours, 'countertop'); // #24
-    b.box(root, islandRect(isl), top - t, top, counter, { area: 'countertop' });
+    b.slab(root, islandRect(isl), top - t, top, counter, 'countertop');
+    if (pendants(b.colours)) addPendants(b, root, isl, top, room.heightCm);
     for (const p of endProfiles(isl))
       b.box(
         root,
@@ -1191,5 +1370,10 @@ export function disposeTree(obj: THREE.Object3D) {
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => materials.add(m));
     }
   });
-  materials.forEach((m) => m.dispose());
+  materials.forEach((m) => {
+    // Per-model textures (lattice) go with the model; shared material looks (#25) stay cached.
+    const map = (m as THREE.MeshStandardMaterial).map;
+    if (map && !map.userData.shared) map.dispose();
+    m.dispose();
+  });
 }
