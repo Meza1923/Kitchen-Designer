@@ -54,7 +54,7 @@ export function LoadModal({ currentId, onOpen, onClose, onDeleted }: Props) {
             </p>
           )}
           {projects?.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">{t('No saved projects yet. Use "Save to DB" to store one.')}</p>
+            <p className="p-4 text-sm text-slate-500">{t('No saved projects yet. Use "Save" to store one.')}</p>
           )}
           {projects?.map((p) => (
             <div

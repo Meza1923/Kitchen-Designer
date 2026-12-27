@@ -1,5 +1,6 @@
 import type { KitchenItem, ProjectData, Room, WallRun, WallSide } from '../types';
 import { createRoomWalls, defaultDepth, DEFAULT_ROOM, WALL_SIDES } from './defaults';
+import { boxHeight } from './geometry';
 import { syncRoom } from './plan';
 
 type LegacyWall = Omit<WallRun, 'kind' | 'items'> & Partial<Pick<WallRun, 'kind'>>;
@@ -11,7 +12,27 @@ interface LegacyData {
 }
 
 const withDepth = (items: LegacyItem[]): KitchenItem[] =>
-  items.map((i) => ({ ...i, depth: typeof i.depth === 'number' ? i.depth : defaultDepth(i.category) }));
+  items.map((i) =>
+    cmZones({ ...i, depth: typeof i.depth === 'number' ? i.depth : defaultDepth(i.category) } as KitchenItem),
+  );
+
+/** Tall-cabinet zones saved in % of the box (before #17) get their height in cm. */
+function cmZones(item: KitchenItem): KitchenItem {
+  if (!item.tallZones?.some((z) => typeof z.heightCm !== 'number')) return item;
+  const box = boxHeight(item);
+  const pcts = item.tallZones.map((z) =>
+    typeof z.heightCm === 'number' ? (z.heightCm / box) * 100 : (z.heightPct ?? 0),
+  );
+  const total = pcts.reduce((s, p) => s + p, 0) || 1;
+  return {
+    ...item,
+    tallZones: item.tallZones.map((z, k) => {
+      const next = { ...z, heightCm: Math.round((pcts[k] / total) * box * 10) / 10 };
+      delete next.heightPct;
+      return next;
+    }),
+  };
+}
 
 /**
  * Bring project data from any earlier format up to the room-based model:

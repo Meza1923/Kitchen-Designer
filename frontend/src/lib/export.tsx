@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { KitchenItem, ProjectData, WallRun } from '../types';
+import type { ElementCategory, KitchenItem, ProjectData, WallRun } from '../types';
 import { CATEGORY_LABELS, FRIDGE_TYPE_LABELS, socketName, TALL_ZONE_LABELS } from './defaults';
-import { computeCountertops, computeSocketIssues, fmt, isElectrical, isJoint } from './geometry';
+import { computeCountertops, fmt, isElectrical, isJoint, isVegStorage, ventDrawers, wallOffset } from './geometry';
 import { Drawing, drawingSize } from '../components/Drawing';
 import { PlanDrawing, planSize } from '../components/PlanDrawing';
-import { checkProject, runViolations, type Violation } from './rules';
+import { zoneHeights } from './tower';
+import { cornerGhosts, projectProblems, type Violation } from './rules';
 import { wallDirection } from './outline';
 import { directionName, getLang, runName, t } from './i18n';
 import { SIDE_NAMES } from './island';
@@ -54,17 +55,41 @@ export function describeItem(item: KitchenItem): string {
         ? t('{n} drawers ({split}%)', { n: item.drawerCount, split: item.drawerSplitPcts.map(fmt).join('/') })
         : item.frontType === 'open'
           ? [t('open'), shelves].filter(Boolean).join(', ')
-          : [t(item.doorCount > 1 ? '{n} doors' : '1 door', { n: item.doorCount }), shelves].filter(Boolean).join(', '),
+          : [
+              item.doorCount > 1
+                ? t('{n} doors', { n: item.doorCount })
+                : t('1 door, hinge {side}', { side: t(item.doorHinge ?? 'left') }),
+              shelves,
+            ]
+              .filter(Boolean)
+              .join(', '),
     );
   }
+  if (isVegStorage(item))
+    parts.push(
+      item.frontType === 'drawers'
+        ? t('lattice vegetable drawer(s) {list}', {
+            list: ventDrawers(item)
+              .map((k) => k + 1)
+              .join(', '),
+          })
+        : t('lattice doors (vegetables)'),
+    );
   if (item.category === 'tall_cabinet' && item.tallZones) {
     parts.push(
-      [...item.tallZones]
+      item.tallZones
+        .map((z, k) => {
+          const extra =
+            z.type === 'drawers'
+              ? ` ×${z.drawerCount ?? 3}`
+              : z.type === 'door' && z.flap
+                ? ` (${t('flap')})`
+                : z.type === 'door' && z.doorCount === 2
+                  ? ` ×2`
+                  : '';
+          return `${t(TALL_ZONE_LABELS[z.type])}${extra} ${fmt(zoneHeights(item)[k])}`;
+        })
         .reverse()
-        .map(
-          (z) =>
-            `${t(TALL_ZONE_LABELS[z.type])}${z.type === 'drawers' ? ` ×${z.drawerCount ?? 3}` : ''} ${fmt(z.heightPct)}%`,
-        )
         .join(' / '),
     );
   }
@@ -119,30 +144,44 @@ function wallSvg(
   wall: WallRun,
   violations: Violation[],
   data: ProjectData,
+  plain = false,
 ): { markup: string; width: number; height: number } {
-  const { width, height } = drawingSize(wall, EXPORT_SCALE);
+  const isl = islandDrawing(data, wall);
+  const { width, height } = drawingSize(wall, EXPORT_SCALE, isl.island);
   const markup = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
       <rect width={width} height={height} fill="#ffffff" />
-      <Drawing wall={wall} scale={EXPORT_SCALE} violations={violations} {...islandDrawing(data, wall)} />
+      <Drawing
+        wall={wall}
+        scale={EXPORT_SCALE}
+        violations={violations}
+        {...isl}
+        ghosts={cornerGhosts(data, wall)}
+        plain={plain}
+        handleDefaults={data.handleDefaults}
+      />
     </svg>,
   );
   return { markup, width, height };
 }
 
-function planSvg(data: ProjectData, violations: Violation[]): { markup: string; width: number; height: number } {
+function planSvg(
+  data: ProjectData,
+  violations: Violation[],
+  plain = false,
+): { markup: string; width: number; height: number } {
   const { width, height } = planSize(data, EXPORT_SCALE);
   const markup = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
       <rect width={width} height={height} fill="#ffffff" />
-      <PlanDrawing data={data} scale={EXPORT_SCALE} violations={violations} />
+      <PlanDrawing data={data} scale={EXPORT_SCALE} violations={violations} plain={plain} />
     </svg>,
   );
   return { markup, width, height };
 }
 
 /** One row per run for the plan sheet's summary table. */
-function runSummaryRows(data: ProjectData): ScheduleRow[] {
+export function runSummaryRows(data: ProjectData): ScheduleRow[] {
   return data.walls.map((w, i) => ({
     no: String(i + 1),
     label: runName(w.name),
@@ -176,7 +215,7 @@ function runSummaryRows(data: ProjectData): ScheduleRow[] {
               .join(' + '),
           })}`
         : ''
-    }`,
+    }${wallOffset(w) ? ` · ${t('cabinets {cm} cm from the wall', { cm: fmt(wallOffset(w)) })}` : ''}`,
   }));
 }
 
@@ -190,46 +229,9 @@ const COLS: { key: keyof ScheduleRow; title: string; w: number }[] = [
   { key: 'config', title: 'Configuration', w: 0 },
 ];
 
-/** Electrician's list: every socket with its wall, position and height, plus totals per type. */
-function electricalSection(data: ProjectData): string {
-  const rows = data.walls.flatMap((w) =>
-    w.items
-      .filter((i) => isElectrical(i.category))
-      .sort((a, b) => a.x - b.x)
-      .map((i) => {
-        const issue = computeSocketIssues(w).find((s) => s.item.id === i.id);
-        return {
-          wall: runName(w.name),
-          type: t(socketName(i)),
-          outlets: i.category === 'power_socket' ? 1 : (i.socketCount ?? 1),
-          x: i.x + i.width / 2,
-          h: i.y + i.height / 2,
-          label: i.label ? t(i.label) : '',
-          issue,
-        };
-      }),
-  );
-  if (!rows.length) return '';
-  const totals = new Map<string, number>();
-  rows.forEach((r) => totals.set(r.type, (totals.get(r.type) ?? 0) + 1));
-  const outlets = rows.filter((r) => r.type !== t('Power socket 16A')).reduce((s, r) => s + r.outlets, 0);
-  return `<section>
-    <h1>${t('Electrical Schedule')}</h1>
-    <p class="meta">${t("Positions are to the centre of each plate: X from the wall's left end (seen from inside the room), height from the finished floor.")}</p>
-    <table><thead><tr><th>#</th><th>${t('Wall')}</th><th>${t('Label')}</th><th>${t('Type')}</th><th>${t('X centre (cm)')}</th><th>${t('Height centre (cm)')}</th><th>${t('Note')}</th></tr></thead>
-    <tbody>${rows
-      .map(
-        (r, i) =>
-          `<tr><td>${i + 1}</td><td>${esc(r.wall)}</td><td>${esc(r.label)}</td><td>${r.type}</td><td>${fmt(r.x)}</td><td>${fmt(r.h)}</td><td>${r.issue ? (r.issue.reason === 'opening' ? t('⚠ in window/door') : t('⚠ hidden by cabinet')) : ''}</td></tr>`,
-      )
-      .join('')}</tbody></table>
-    <p class="meta" style="margin-top:12px"><b>${t('Totals:')}</b> ${[...totals].map(([type, n]) => `${n} × ${type}`).join(' · ')} · ${t('{n} regular outlets', { n: outlets })}</p>
-  </section>`;
-}
-
 /** PNG of the active elevation (with its schedule) or, when `wall` is null, of the floor plan. */
 export async function exportPng(projectName: string, data: ProjectData, wall: WallRun | null) {
-  const violations = checkProject(data);
+  const violations = projectProblems(data).shown; // silenced warnings stay off the sheets (#16)
   const { markup, width, height } = wall ? wallSvg(wall, violations, data) : planSvg(data, violations);
   const img = new Image();
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
@@ -261,7 +263,7 @@ export async function exportPng(projectName: string, data: ProjectData, wall: Wa
   c.fillStyle = '#475569';
   c.fillText(
     wall
-      ? `Elevation · ${fmt(wall.widthCm)} × ${fmt(wall.heightCm)} cm · countertop ${fmt(wall.countertopThicknessCm)} cm · ${new Date().toLocaleDateString()}`
+      ? `Elevation · ${fmt(wall.widthCm)} × ${fmt(wall.heightCm)} cm · countertop ${fmt(wall.countertopThicknessCm)} cm${offsetNote(wall) ? ` · ${offsetNote(wall)}` : ''} · ${new Date().toLocaleDateString()}`
       : `Plan · room ${fmt(data.room.widthCm)} × ${fmt(data.room.depthCm)} cm · ceiling ${fmt(data.room.heightCm)} cm · ${new Date().toLocaleDateString()}`,
     24,
     48,
@@ -315,60 +317,86 @@ export async function exportPng(projectName: string, data: ProjectData, wall: Wa
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
-/** Opens a print-ready sheet (one page per wall) and triggers the browser's print / Save as PDF dialog. */
+/** Building elements and wall fittings: a run with only these (a window, a door, sockets…) gets no PDF page. */
+const NOT_UNITS: ElementCategory[] = ['window', 'door', 'socket', 'power_socket', 'column', 'stool', 'partition_joint'];
+
+/** Whether a run has cabinets or appliances, so it gets its own page in the PDF. */
+export const hasUnits = (wall: WallRun) => wall.items.some((i) => !NOT_UNITS.includes(i.category));
+
+/** "cabinets 10 cm from the wall" for a wall standing off its wall (#23), else ''. */
+const offsetNote = (wall: WallRun) =>
+  wallOffset(wall) ? t('cabinets {cm} cm from the wall', { cm: fmt(wallOffset(wall)) }) : '';
+
+/** Header line of the floor plan sheet (PDF): the room, and every wall whose cabinets stand off it (review R28). */
+export function planMeta(data: ProjectData): string {
+  const room = t('Room {w} × {d} cm · ceiling {h} cm', {
+    w: fmt(data.room.widthCm),
+    d: fmt(data.room.depthCm),
+    h: fmt(data.room.heightCm),
+  });
+  const offsets = data.walls
+    .filter((w) => !(w.kind === 'wall' && w.removed) && offsetNote(w))
+    .map((w) => `${runName(w.name)}: ${offsetNote(w)}`);
+  return [room, ...offsets].join(' · ');
+}
+
+/** Header line of a run's elevation sheet (PDF), with its distance from the wall (#23, review R28). */
+export function elevationMeta(data: ProjectData, wall: WallRun): string {
+  const { island } = islandDrawing(data, wall);
+  // An island is measured to its countertop, not to the room's ceiling.
+  const meta = island
+    ? t('Island elevation · {w} cm long · countertop at {h} cm, {ct} cm thick', {
+        w: fmt(wall.widthCm),
+        h: fmt(island.top),
+        ct: fmt(island.thickness),
+      })
+    : t('Elevation · {w} × {h} cm · countertop {ct} cm thick', {
+        w: fmt(wall.widthCm),
+        h: fmt(wall.heightCm),
+        ct: fmt(wall.countertopThicknessCm),
+      });
+  return [meta, offsetNote(wall)].filter(Boolean).join(' · ');
+}
+
+/** Opens a print-ready sheet (the plan, then one drawing per wall with cabinets or appliances) and triggers the browser's print / Save as PDF dialog. */
 export function printPdf(projectName: string, data: ProjectData) {
   const win = window.open('', '_blank');
   if (!win) throw new Error(t('Pop-up blocked: allow pop-ups to print.'));
-  const violations = checkProject(data);
-  const plan = planSvg(data, violations);
-  const planProblems = violations.filter((v) => v.planArea);
-  const problemList = (vs: Violation[]) =>
-    vs.length
-      ? `<ul class="warn">${vs.map((v) => `<li>${v.severity === 'error' ? '⛔' : v.severity === 'warning' ? '⚠' : 'ℹ'} ${esc(v.message)}</li>`).join('')}</ul>`
-      : '';
+  // A clean sheet for the client and the carpenter: drawings only, no warnings (owner, 2026-11-23).
+  const plan = planSvg(data, [], true);
   const planSection = `<section>
       <h1>${esc(projectName)} — ${t('Floor Plan')}</h1>
-      <p class="meta">${t('Room {w} × {d} cm · ceiling {h} cm', { w: fmt(data.room.widthCm), d: fmt(data.room.depthCm), h: fmt(data.room.heightCm) })}</p>
+      <p class="meta">${esc(planMeta(data))}</p>
       <div class="drawing">${plan.markup}</div>
-      <table><thead><tr>${COLS.map((c) => `<th>${t(c.title)}</th>`).join('')}</tr></thead>
-      <tbody>${runSummaryRows(data)
-        .map((r) => `<tr>${COLS.map((c) => `<td>${esc(r[c.key])}</td>`).join('')}</tr>`)
-        .join('')}</tbody></table>
-      ${problemList(planProblems)}
     </section>`;
   const sections =
     planSection +
-    electricalSection(data) +
     data.walls
-      .filter((wall) => wall.items.some((i) => !isJoint(i)))
+      .filter(hasUnits)
       .map((wall) => {
-        const { markup } = wallSvg(wall, violations, data);
-        const rows = scheduleRows(wall);
+        const { markup } = wallSvg(wall, [], data, true);
         const counters = computeCountertops(wall);
         return `<section>
         <h1>${esc(projectName)} — ${esc(runName(wall.name))}</h1>
-        <p class="meta">${t('Elevation · {w} × {h} cm · countertop {ct} cm', { w: fmt(wall.widthCm), h: fmt(wall.heightCm), ct: fmt(wall.countertopThicknessCm) })}</p>
+        <p class="meta">${esc(elevationMeta(data, wall))}</p>
         <div class="drawing">${markup}</div>
-        <table><thead><tr>${COLS.map((c) => `<th>${t(c.title)}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map((r) => `<tr>${COLS.map((c) => `<td>${esc(r[c.key])}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="7">${t('No elements')}</td></tr>`}</tbody></table>
         ${counters.length ? `<p class="meta">${t('Countertop runs:')} ${counters.map((ct) => `${fmt(ct.width)} ${t('cm')} @ X ${fmt(ct.x)}`).join(', ')}</p>` : ''}
-        ${problemList(runViolations(violations, wall.id).filter((v) => !v.planArea))}
       </section>`;
       })
       .join('');
   win.document
     .write(`<!doctype html><html lang="${getLang()}" dir="${getLang() === 'he' ? 'rtl' : 'ltr'}"><head><title>${esc(projectName)}</title><style>
-    body { font-family: ui-monospace, Menlo, monospace; color: #0f172a; margin: 24px; }
-    section { page-break-after: always; }
-    section:last-child { page-break-after: auto; }
+    body { font-family: ui-monospace, Menlo, monospace; color: #0f172a; margin: 0; }
+    /* One sheet per page: a fixed A4 landscape height (210 mm minus the 12 mm margins, with room to spare for the
+       browser's own header and footer), the drawing shrinking to whatever the header leaves. A height relative to the
+       page (vh) pushed drawings onto the next page in some browsers, leaving pages with only a title (owner, 2026-11-23). */
+    section { height: 180mm; display: flex; flex-direction: column; overflow: hidden; break-inside: avoid; break-after: page; }
+    section:last-child { break-after: auto; }
     h1 { font-size: 18px; margin: 0 0 4px; }
     .meta { color: #475569; font-size: 12px; margin: 0 0 12px; }
-    .drawing { direction: ltr; }
-    .drawing svg { width: 100%; height: auto; max-height: 62vh; }
-    table { border-collapse: collapse; width: 100%; font-size: 11px; margin-top: 12px; }
-    th, td { border: 1px solid #94a3b8; padding: 4px 6px; text-align: left; }
-    th { background: #f1f5f9; }
-    .warn { color: #dc2626; font-size: 12px; }
+    .drawing { direction: ltr; flex: 1; min-height: 0; }
+    .drawing svg { display: block; width: 100%; height: 100%; }
+    @media screen { body { margin: 24px; } section { margin-bottom: 24px; } }
     @page { size: A4 landscape; margin: 12mm; }
   </style></head><body>${sections}<script>window.onload = () => window.print();</script></body></html>`);
   win.document.close();

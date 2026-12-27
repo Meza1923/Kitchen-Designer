@@ -1,9 +1,12 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { KitchenItem, WallRun } from '../types';
+import type { HandleDefaults, KitchenItem, WallRun } from '../types';
 import { computeCountertops, computeGaps, fmt, isJoint, itemsInLayer, layerOf, type Gap } from '../lib/geometry';
-import { severityByItem, type Violation } from '../lib/rules';
+import { severityByItem, type CornerGhost, type Violation } from '../lib/rules';
 import { FONT, INK, ItemShape, itemBounds, THIN, type ShapeContext } from './ItemShape';
-import { t } from '../lib/i18n';
+import { runName, t } from '../lib/i18n';
+import { CATEGORY_LABELS } from '../lib/defaults';
+import { canMoveDivider, zoneHeights } from '../lib/tower';
+import { lanes } from '../lib/lanes';
 
 export const PAD = { left: 80, right: 80, top: 90, bottom: 120 };
 export const WARN = '#dc2626';
@@ -11,10 +14,23 @@ export const AMBER = '#d97706';
 export const SELECT = '#2563eb';
 const MUTED = '#64748b';
 
-export function drawingSize(wall: WallRun, scale: number) {
+/** Room left above an island's countertop (or its tallest element) in its elevation. */
+const ISLAND_HEADROOM_CM = 20;
+
+/**
+ * Height (cm) the elevation shows: the wall up to the ceiling, or for an island side (no wall, no ceiling) just the
+ * island with some room above it.
+ */
+export function elevationHeight(wall: WallRun, island?: { top: number }): number {
+  if (!island) return wall.heightCm;
+  const tallest = Math.max(island.top, ...wall.items.map((i) => i.y + i.height));
+  return Math.min(wall.heightCm, Math.ceil(tallest + ISLAND_HEADROOM_CM));
+}
+
+export function drawingSize(wall: WallRun, scale: number, island?: { top: number }) {
   return {
     width: wall.widthCm * scale + PAD.left + PAD.right,
-    height: wall.heightCm * scale + PAD.top + PAD.bottom,
+    height: elevationHeight(wall, island) * scale + PAD.top + PAD.bottom,
   };
 }
 
@@ -158,7 +174,24 @@ export interface DrawingProps {
   backdrop?: { kind: 'panel' | 'waterfall'; top: number };
   /** An island side (#15): no wall or ceiling, and the island's countertop drawn right across at `top` cm. */
   island?: { top: number; thickness: number };
+  /** Units of the neighbouring walls standing in this wall's corners: drawn light, not editable. */
+  ghosts?: CornerGhost[];
+  /** Tall cabinet (#17): the picked zone of the selected tower. */
+  zoneId?: string | null;
+  /** Tall cabinet (#17): the line above zone `k` of the selected tower grabbed, to resize the zones. */
+  onZoneDividerPointerDown?: (e: ReactPointerEvent, item: KitchenItem, k: number) => void;
+  /** A clean sheet (PDF): no warning marks or colours. */
+  plain?: boolean;
+  /** The project's door handle positions (#18). */
+  handleDefaults?: HandleDefaults;
 }
+
+/** A chain dimension's label span (px), for `lanes`. */
+const dimSpan = (x0: number, x1: number, label: string) => {
+  const w = Math.max(x1 - x0, textWidth(label, 9) + 4);
+  const c = (x0 + x1) / 2;
+  return { x0: Math.min(x0, c - w / 2), x1: Math.max(x1, c + w / 2) };
+};
 
 /** The full schematic elevation of one wall, in px, with its origin at the top-left of the padded sheet. */
 export function Drawing({
@@ -170,17 +203,42 @@ export function Drawing({
   violations,
   backdrop,
   island,
+  ghosts = [],
+  zoneId,
+  onZoneDividerPointerDown,
+  plain,
+  handleDefaults,
 }: DrawingProps) {
-  const H = wall.heightCm;
+  const H = elevationHeight(wall, island);
   const W = wall.widthCm * S;
   const Hpx = H * S;
-  const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm };
+  const ctx: ShapeContext = { wallHeightCm: H, scale: S, countertopCm: wall.countertopThicknessCm, handleDefaults };
 
-  const floorGaps = computeGaps(wall, 'floor');
-  const upperGaps = computeGaps(wall, 'upper');
+  // The measured empty stretches leave out what the walls around the corners take up; gaps against those aren't
+  // flagged here (the corner rules judge them).
+  const ghostUnits: KitchenItem[] = ghosts.map((g, k) => ({
+    ...g.item,
+    id: `ghost-${k}`,
+    x: g.x0,
+    width: g.x1 - g.x0,
+  }));
+  const withGhosts = ghostUnits.length ? { ...wall, items: [...wall.items, ...ghostUnits] } : wall;
+  const nearGhost = (g: Gap) =>
+    ghostUnits.some((u) => Math.abs(u.x - g.x1) < 0.5 || Math.abs(u.x + u.width - g.x0) < 0.5);
+  // Only gaps beside one of this wall's own units are measured: an empty wall up to a corner unit of the next wall
+  // says nothing (and an upper gap measured at two heights printed two numbers on top of each other).
+  const touchesOwn = (g: Gap) =>
+    wall.items.some((u) => Math.abs(u.x + u.width - g.x0) < 0.5 || Math.abs(u.x - g.x1) < 0.5);
+  const measured = (layer: 'floor' | 'upper') =>
+    computeGaps(withGhosts, layer)
+      .filter(touchesOwn)
+      .map((g) => (plain || nearGhost(g) ? { ...g, warning: false } : g));
+  const floorGaps = measured('floor');
+  const upperGaps = measured('upper');
   // Gap warnings keep their own dimension-style marker; every other violation is framed / hatched generically.
   const shown = violations.filter(
     (v) =>
+      !plain &&
       v.severity !== 'info' &&
       v.rule !== 'narrow_gap' &&
       (v.wallArea?.runId === wall.id || v.items.some((i) => i.runId === wall.id)),
@@ -190,6 +248,34 @@ export function Drawing({
   const countertops = island ? [] : computeCountertops(wall);
   const floor = itemsInLayer(wall, 'floor').sort((a, b) => a.x - b.x);
   const upper = itemsInLayer(wall, 'upper').sort((a, b) => a.x - b.x);
+  // Size labels and chain dimensions that would overlap (a shelf under a wall cabinet, a narrow unit) are stacked.
+  const sizeText = (i: KitchenItem) => `${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`;
+  const labelSpans = (items: KitchenItem[]) =>
+    lanes(
+      items.map((i) => {
+        const c = (i.x + i.width / 2) * S;
+        const w = textWidth(sizeText(i), 8);
+        return { x0: c - w / 2, x1: c + w / 2 };
+      }),
+      6,
+    );
+  const floorLabelled = floor.filter((i) => !isJoint(i)); // a partition carries its own name
+  const floorLabelLanes = labelSpans(floorLabelled);
+  const upperLabelLanes = labelSpans(upper);
+  const upperChain = [
+    ...upper.map((i) => ({ key: i.id, x0: i.x, x1: i.x + i.width, width: i.width, color: MUTED })),
+    ...upperGaps.map((g, k) => ({
+      key: `gap-${k}`,
+      x0: g.x0,
+      x1: g.x1,
+      width: g.width,
+      color: g.warning ? AMBER : '#94a3b8',
+    })),
+  ].filter((d, k, all) => all.findIndex((o) => Math.abs(o.x0 - d.x0) < 0.05 && Math.abs(o.x1 - d.x1) < 0.05) === k);
+  const upperChainLanes = lanes(
+    upperChain.map((d) => dimSpan(d.x0 * S, d.x1 * S, fmt(d.width))),
+    -1, // chain dimensions that only share an end tick stay on one line
+  );
   const counter = itemsInLayer(wall, 'counter');
   const electrical = itemsInLayer(wall, 'electrical');
   const selected = wall.items.find((i) => i.id === selectedId);
@@ -243,7 +329,11 @@ export function Drawing({
   const rowUpperLabels = -14;
   const rowUpperChain = -36;
   const rowTotal = -66;
-  const counterTopPx = countertops.length ? Math.max(...countertops.map((c) => c.y + c.thickness)) : null;
+  const counterTopPx = island
+    ? island.top
+    : countertops.length
+      ? Math.max(...countertops.map((c) => c.y + c.thickness))
+      : null;
 
   return (
     <g>
@@ -313,6 +403,44 @@ export function Drawing({
             />
           </g>
         )}
+        {/* Units of the walls around the corners, seen from the side: light and dashed, owned by the other wall */}
+        {ghosts.map((g, k) => (
+          <g key={`ghost-${k}`} data-corner-ghost={g.item.id} style={{ pointerEvents: 'none' }}>
+            <rect
+              x={g.x0 * S}
+              y={(H - g.y1) * S}
+              width={(g.x1 - g.x0) * S}
+              height={(g.y1 - g.y0) * S}
+              fill="url(#hatch)"
+              fillOpacity={0.5}
+              stroke={THIN}
+              strokeWidth={1.25}
+              strokeDasharray="5 3"
+            />
+            {g.countertop && (
+              <rect
+                x={g.x0 * S}
+                y={(H - g.countertop.y1) * S}
+                width={(g.x1 - g.x0) * S}
+                height={(g.countertop.y1 - g.countertop.y0) * S}
+                fill="#cbd5e1"
+                stroke={THIN}
+                strokeWidth={1}
+              />
+            )}
+            {(g.x1 - g.x0) * S > 14 && (
+              <Label
+                x={((g.x0 + g.x1) / 2) * S}
+                y={(H - (g.y0 + g.y1) / 2) * S}
+                text={`${runName(g.wall).toUpperCase()} · ${t(CATEGORY_LABELS[g.item.category]).toUpperCase()}`}
+                size={7}
+                weight={700}
+                fill={THIN}
+                rotate={-90}
+              />
+            )}
+          </g>
+        ))}
         {/* Elements, back to front */}
         {floor.map(renderItem)}
         {itemsInLayer(wall, 'seat').map(renderItem)}
@@ -409,44 +537,42 @@ export function Drawing({
         })()}
 
         {/* Upper chain (above the wall) */}
-        {upper.map((i) => (
+        {upper.map((i, k) => (
           <Label
             key={i.id}
             x={(i.x + i.width / 2) * S}
-            y={rowUpperLabels}
-            text={`${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`}
+            y={rowUpperLabels - Math.min(upperLabelLanes[k], 1) * 10}
+            text={sizeText(i)}
             size={8}
           />
         ))}
-        {upper.map((i) => (
-          <DimH key={i.id} x0={i.x * S} x1={(i.x + i.width) * S} y={rowUpperChain} label={fmt(i.width)} />
-        ))}
-        {upperGaps.map((g, i) => (
+        {upperChain.map((d, k) => (
           <DimH
-            key={i}
-            x0={g.x0 * S}
-            x1={g.x1 * S}
-            y={rowUpperChain}
-            label={fmt(g.width)}
-            color={g.warning ? AMBER : '#94a3b8'}
+            key={d.key}
+            x0={d.x0 * S}
+            x1={d.x1 * S}
+            y={rowUpperChain - Math.min(upperChainLanes[k], 1) * 14}
+            label={fmt(d.width)}
+            color={d.color}
           />
         ))}
         <DimH
           x0={0}
           x1={W}
-          y={rowTotal}
+          // An island has no ceiling to measure along: its length goes below, where a wall's countertop row is.
+          y={island ? rowCountertop : rowTotal}
           label={t(island ? 'ISLAND SIDE {cm} cm' : 'WALL {cm} cm', { cm: fmt(wall.widthCm) })}
           color={INK}
-          extFrom={-4}
+          extFrom={island ? Hpx + 4 : -4}
         />
 
         {/* Floor chain (below the wall) */}
-        {floor.map((i) => (
+        {floorLabelled.map((i, k) => (
           <Label
             key={i.id}
             x={(i.x + i.width / 2) * S}
-            y={rowFloorLabels}
-            text={`${i.label ? t(i.label) + ' ' : ''}${fmt(i.width)}×${fmt(i.height)}`}
+            y={rowFloorLabels + Math.min(floorLabelLanes[k], 1) * 9}
+            text={sizeText(i)}
             size={8}
           />
         ))}
@@ -482,7 +608,7 @@ export function Drawing({
         ))}
 
         {/* Vertical dimensions */}
-        <DimV x={-36} y0={0} y1={Hpx} label={t('H {cm} cm', { cm: fmt(H) })} color={INK} extFrom={-4} />
+        {!island && <DimV x={-36} y0={0} y1={Hpx} label={t('H {cm} cm', { cm: fmt(H) })} color={INK} extFrom={-4} />}
         {counterTopPx !== null && (
           <DimV
             x={W + 62}
@@ -509,6 +635,75 @@ export function Drawing({
                 strokeWidth={2}
                 style={{ pointerEvents: 'none' }}
               />
+            );
+          })()}
+
+        {/* The selected tower's zones (#17): heights in cm, the picked zone, and the lines between zones to drag */}
+        {selected?.category === 'tall_cabinet' &&
+          interactive &&
+          (() => {
+            const zones = selected.tallZones ?? [];
+            const heights = zoneHeights(selected);
+            const x0 = selected.x * S;
+            const w = selected.width * S;
+            let bottom = selected.y + (selected.hasToeKick ? selected.toeKickHeight : 0);
+            const spans = heights.map((h) => {
+              const span = { y0: bottom, y1: bottom + h };
+              bottom += h;
+              return span;
+            });
+            const sy = (cm: number) => (H - cm) * S;
+            return (
+              <g>
+                {zones.map((z, k) => (
+                  <g key={z.id} style={{ pointerEvents: 'none' }}>
+                    {z.id === zoneId && (
+                      <rect
+                        x={x0 + 1}
+                        y={sy(spans[k].y1) + 1}
+                        width={w - 2}
+                        height={(spans[k].y1 - spans[k].y0) * S - 2}
+                        fill={SELECT}
+                        fillOpacity={0.08}
+                        stroke={SELECT}
+                        strokeWidth={1.5}
+                        strokeDasharray="5 3"
+                      />
+                    )}
+                    <text
+                      x={x0 + w + 8}
+                      y={sy((spans[k].y0 + spans[k].y1) / 2) + 3}
+                      fontFamily={FONT}
+                      fontSize={9}
+                      fontWeight={700}
+                      fill={SELECT}
+                    >
+                      {fmt(heights[k])}
+                    </text>
+                  </g>
+                ))}
+                {onZoneDividerPointerDown &&
+                  zones.slice(0, -1).map((z, k) =>
+                    canMoveDivider(zones, k) ? (
+                      <g
+                        key={z.id}
+                        style={{ cursor: 'ns-resize' }}
+                        onPointerDown={(e) => onZoneDividerPointerDown(e, selected, k)}
+                      >
+                        <rect x={x0} y={sy(spans[k].y1) - 5} width={w} height={10} fill="transparent" />
+                        <line
+                          x1={x0 + w * 0.3}
+                          y1={sy(spans[k].y1)}
+                          x2={x0 + w * 0.7}
+                          y2={sy(spans[k].y1)}
+                          stroke={SELECT}
+                          strokeWidth={3}
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    ) : null,
+                  )}
+              </g>
             );
           })()}
       </g>

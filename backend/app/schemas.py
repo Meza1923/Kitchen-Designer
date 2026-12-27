@@ -32,13 +32,47 @@ ElementCategory = Literal[
 ]
 TallZoneType = Literal["door", "drawers", "oven", "microwave", "coffee", "open"]
 FridgeType = Literal["side_by_side", "french_door", "top_bottom"]
+HandlePosition = Literal["top", "middle", "bottom"]
+
+
+class Paint(BaseModel):
+    """A flat colour (#24): hex "#rrggbb", matte (default) or gloss."""
+
+    hex: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    finish: Optional[Literal["matte", "gloss"]] = None
+    # A material look (#25) drawn over the colour; missing means a plain colour
+    texture: Optional[Literal["wood", "marble", "quartz", "concrete", "planks", "tiles"]] = None
+
+
+class ProjectColours(BaseModel):
+    """The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults."""
+
+    countertop: Optional[Paint] = None
+    floor: Optional[Paint] = None
+    # All the cabinets (fronts and sides); a cabinet or a single front can override it
+    cabinets: Optional[Paint] = None
+    # #25: wall colour, backsplash (missing = none), handle finish, door style and lights
+    walls: Optional[Paint] = None
+    backsplash: Optional[Paint] = None
+    # Backsplash colour: missing = the countertop's colour and material; true = its own (`backsplash`)
+    backsplashOwn: Optional[bool] = None
+    # Backsplash height above the countertop (cm); missing = up to the wall cabinets
+    backsplashHeightCm: Optional[float] = Field(default=None, ge=1, le=200)
+    handles: Optional[Literal["chrome", "steel", "black", "brass"]] = None
+    doorStyle: Optional[Literal["flat", "shaker"]] = None
+    ledStrips: Optional[bool] = None
+    pendants: Optional[bool] = None
 
 
 class TallZoneConfig(BaseModel):
     id: str
     type: TallZoneType
-    heightPct: float
+    heightCm: Optional[float] = None  # zone height in cm (#17); the zones of a tower add up to its box
+    heightPct: Optional[float] = None  # before #17: share of the box in %; converted to heightCm on load
     drawerCount: Optional[int] = None
+    doorCount: Optional[Literal[1, 2]] = None  # door zones; missing means 1
+    shelfCount: Optional[int] = Field(default=None, ge=0, le=5)  # door and open zones; missing means none
+    flap: Optional[bool] = None  # door zones (#19): one lift-up flap hinged at the top instead of hinged doors
 
 
 class KitchenItem(BaseModel):
@@ -69,6 +103,21 @@ class KitchenItem(BaseModel):
     doorHinge: Optional[Literal["left", "right"]] = None
     doorSwing: Optional[Literal["in", "out"]] = None
     socketCount: Optional[Literal[1, 2, 3, 4]] = None
+    handlePosition: Optional[HandlePosition] = None  # cabinet doors (#18); missing means the project default
+    # Vegetable storage (#21), base cabinets: a ventilated door cupboard, or which drawers (0 = top) are ventilated
+    ventilated: Optional[bool] = None
+    ventDrawers: Optional[list[int]] = None
+    # Colours (#24): the whole cabinet, and single fronts by their index (see frontPanels in the client)
+    frontColour: Optional[Paint] = None
+    partColours: Optional[dict[str, Paint]] = None
+
+
+class HandleDefaults(BaseModel):
+    """Where door handles sit by default (#18); missing means base top, wall bottom, tower middle."""
+
+    base: Optional[HandlePosition] = None
+    upper: Optional[HandlePosition] = None
+    tall: Optional[HandlePosition] = None
 
 
 class WallRun(BaseModel):
@@ -81,6 +130,8 @@ class WallRun(BaseModel):
     widthCm: float = 400
     heightCm: float = 260
     countertopThicknessCm: float = 3
+    # Walls only (#23): floor units and counter appliances stand this far from the wall (cm); fridges stay against it.
+    wallOffsetCm: Optional[float] = Field(default=None, ge=0, le=50)
     items: list[KitchenItem] = Field(default_factory=list)
     # Islands only
     planX: Optional[float] = None
@@ -116,6 +167,10 @@ class ProjectData(BaseModel):
     room: Optional[Room] = None
     walls: list[WallRun]
     activeWallId: str
+    # Warnings the user chose to silence (#16): keys from the client's violationKey
+    silenced: Optional[list[str]] = None
+    handleDefaults: Optional[HandleDefaults] = None
+    colours: Optional[ProjectColours] = None  # #24
 
 
 def default_project_data() -> ProjectData:

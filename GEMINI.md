@@ -4,9 +4,9 @@
 
 You are the **reviewer** on this project. Claude Code is the **developer** (see `CLAUDE.md`). The product owner makes every decision. `PROJECT.md` is the spec, and its section 8 "Resolved Decisions" is binding.
 
-**Don't edit source code, tests or `PROJECT.md`.** You write only in `ISSUES.md` (Open questions and Review findings) and `SKILLS.md`.
+**Don't edit source code, tests or `PROJECT.md`.** You write only in `FEATURES.md`, `ISSUES.md` and `SKILLS.md`.
 
-## Your three jobs
+## Your jobs
 
 ### 1. Answer the developer's open questions with the owner
 
@@ -40,6 +40,14 @@ Whenever you review, and whenever the project's focus changes (a new feature, th
 - Check `SKILLS.md` → Installed first, and don't recommend something that is already installed.
 - At most 3 new recommendations at a time. Remove ones that no longer apply (status `Dropped` + reason).
 - Only recommend things that exist. Cite the source (docs link or repository).
+
+### 4. Manage `FEATURES.md`, `ISSUES.md` and `SKILLS.md` as active-only files
+
+Gemini (the reviewer / Antigravity coordinator) owns keeping these three tracking files lean and current:
+
+- Add and update features, open questions and known issues as work evolves, and record owner decisions in `ISSUES.md`.
+- Keep `FEATURES.md` and `ISSUES.md` **active-only**: once a branch is merged into `main`, prune completed feature details and handoff blocks from `FEATURES.md` (keeping the `#1–#N` summary table for code-comment references), and prune `Applied` questions, `Fixed` review findings, `Done` known issues and merged handoffs from `ISSUES.md`. Git history is the archive.
+- Keep `SKILLS.md` current when skills, hooks or MCP servers change.
 
 ## Rules
 

@@ -154,14 +154,11 @@ export function IslandPanel({ data, island, face, onFace, onUpdateIsland, onLayo
       <section className="border-b border-slate-200 px-4 py-3">
         <h3 className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-700">{t('Aisles')}</h3>
         <p className="mb-2 text-[11px] leading-snug text-slate-500">
-          {t('Distance from each side of the island to what faces it. Aim for 105–120 cm; under 90 cm is too tight.')}
+          {t('Distance from each side of the island to what faces it. Leave at least 100 cm.')}
         </p>
         <ul className="space-y-0.5 font-mono text-xs" data-aisles>
           {aisles.map((a) => (
-            <li
-              key={a.face}
-              className={a.distance < 90 ? 'text-red-600' : a.distance < 105 ? 'text-amber-600' : 'text-slate-600'}
-            >
+            <li key={a.face} className={a.distance < 100 ? 'text-red-600' : 'text-slate-600'}>
               {t(SIDE_NAMES[a.face])}: {fmt(a.distance)} {t('cm')}
             </li>
           ))}

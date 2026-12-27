@@ -1,6 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Copy, Lock, Plus, Trash2, Unlock, X } from 'lucide-react';
-import type { FridgeType, KitchenItem, Room, TallZoneConfig, TallZoneType, WallRun } from '../types';
+import type {
+  FridgeType,
+  HandleDefaults,
+  HandlePosition,
+  KitchenItem,
+  Room,
+  TallZoneConfig,
+  TallZoneType,
+  WallRun,
+} from '../types';
+import { defaultHandle, HANDLE_KIND_LABELS, HANDLE_LABELS, handleKind, type HandleKind } from '../lib/handles';
 import { wallDirection } from '../lib/outline';
 import type { Violation } from '../lib/rules';
 import { ProblemsList } from './ProblemsList';
@@ -22,8 +32,11 @@ import {
 import {
   boxHeight,
   fmt,
+  fridgeFrontDiff,
   hasCabinetFronts,
   hasToeKickOption,
+  isVegStorage,
+  ventDrawers,
   isCounterBearing,
   isElectrical,
   isWallMounted,
@@ -33,6 +46,18 @@ import {
 } from '../lib/geometry';
 import { directionName, runName, t, t as tr } from '../lib/i18n';
 import { STOOL_SEAT_CM } from '../lib/plan';
+import {
+  APPLIANCE_ZONE_CM,
+  fitZones,
+  isFixedZone,
+  MIN_ZONE_CM,
+  retypeZone,
+  setZoneHeight,
+  TOWER_PRESET_LABELS,
+  towerPreset,
+  zoneHeights,
+  type TowerPreset,
+} from '../lib/tower';
 
 export function NumField({
   value,
@@ -140,6 +165,49 @@ export function Chips<T extends string | number>({
   );
 }
 
+/**
+ * Door handle position (#18): the project's default for this kind of cabinet, or the cabinet's own choice, which can
+ * then become the default for all of them.
+ */
+function HandleField({
+  item,
+  defaults,
+  onChange,
+  onDefault,
+}: {
+  item: KitchenItem;
+  defaults?: HandleDefaults;
+  onChange: (patch: Partial<KitchenItem>) => void;
+  onDefault?: (kind: HandleKind, pos: HandlePosition) => void;
+}) {
+  const kind = handleKind(item);
+  if (!kind) return null;
+  const projectDefault = defaultHandle(kind, defaults);
+  const own = item.handlePosition;
+  return (
+    <Field label="Handle">
+      <Chips
+        options={['default', 'top', 'middle', 'bottom'] as ('default' | HandlePosition)[]}
+        value={own ?? 'default'}
+        onChange={(v) => onChange({ handlePosition: v === 'default' ? undefined : v })}
+        render={(v) =>
+          v === 'default'
+            ? t('Default ({pos})', { pos: t(HANDLE_LABELS[projectDefault]).toLowerCase() })
+            : HANDLE_LABELS[v]
+        }
+      />
+      {own && own !== projectDefault && onDefault && (
+        <button className="mt-1 text-xs text-blue-600 hover:underline" onClick={() => onDefault(kind, own)}>
+          {t('Use {pos} for all {kind}', {
+            pos: t(HANDLE_LABELS[own]).toLowerCase(),
+            kind: t(HANDLE_KIND_LABELS[kind]),
+          })}
+        </button>
+      )}
+    </Field>
+  );
+}
+
 const sum = (xs: number[]) => round1(xs.reduce((s, x) => s + x, 0));
 
 const normalizePcts = (pcts: number[]): number[] => {
@@ -171,6 +239,44 @@ function SumBadge({ total, onNormalize }: { total: number; onNormalize: () => vo
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Vegetable storage (#21), base cabinets: a ventilated cupboard (doors), or which drawers are ventilated, for onions,
+ * potatoes and other produce that needs air.
+ */
+function VegField({ item, onChange }: { item: KitchenItem; onChange: (p: Partial<KitchenItem>) => void }) {
+  if (item.category !== 'base_cabinet' || item.frontType === 'open') return null;
+  if (item.frontType === 'doors')
+    return (
+      <Field label="Vegetable storage">
+        <label className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={!!item.ventilated}
+            onChange={(e) => onChange({ ventilated: e.target.checked || undefined })}
+          />
+          {t('Lattice doors (ventilated)')}
+        </label>
+      </Field>
+    );
+  const on = ventDrawers(item);
+  const toggle = (k: number) => {
+    const next = on.includes(k) ? on.filter((x) => x !== k) : [...on, k].sort((a, b) => a - b);
+    onChange({ ventDrawers: next.length ? next : undefined });
+  };
+  return (
+    <Field label="Vegetable drawers (lattice front)">
+      <div className="flex flex-wrap items-center gap-1">
+        {Array.from({ length: item.drawerCount }, (_, k) => (
+          <button key={k} className={`chip ${on.includes(k) ? 'chip-active' : ''}`} onClick={() => toggle(k)}>
+            {k + 1}
+          </button>
+        ))}
+        <span className="text-xs text-slate-400">{t('1 = top')}</span>
+      </div>
+    </Field>
   );
 }
 
@@ -234,11 +340,33 @@ function DrawerConfig({ item, onChange }: { item: KitchenItem; onChange: (p: Par
   );
 }
 
-function TallZones({ item, onChange }: { item: KitchenItem; onChange: (p: Partial<KitchenItem>) => void }) {
+function TallZones({
+  item,
+  onChange,
+  zoneId,
+  onZone,
+}: {
+  item: KitchenItem;
+  onChange: (p: Partial<KitchenItem>) => void;
+  /** The zone picked in the drawing (or here), highlighted. */
+  zoneId?: string | null;
+  onZone?: (id: string) => void;
+}) {
   const zones = item.tallZones ?? [];
-  const usable = boxHeight(item);
-  const set = (next: TallZoneConfig[]) => onChange({ tallZones: next });
-  const patch = (id: string, p: Partial<TallZoneConfig>) => set(zones.map((z) => (z.id === id ? { ...z, ...p } : z)));
+  const box = boxHeight(item);
+  const heights = zoneHeights(item);
+  const [error, setError] = useState<string | null>(null);
+  const cards = useRef(new Map<string, HTMLDivElement>());
+  useEffect(() => {
+    if (zoneId) cards.current.get(zoneId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [zoneId]);
+  const set = (next: TallZoneConfig[] | string) => {
+    if (typeof next === 'string') return setError(next);
+    setError(null);
+    onChange({ tallZones: next });
+  };
+  const fit = (next: TallZoneConfig[]) => set(fitZones(next, box));
+  const patch = (id: string, p: Partial<TallZoneConfig>) => fit(zones.map((z) => (z.id === id ? { ...z, ...p } : z)));
   const move = (idx: number, dir: 1 | -1) => {
     const next = [...zones];
     const j = idx + dir;
@@ -254,88 +382,192 @@ function TallZones({ item, onChange }: { item: KitchenItem; onChange: (p: Partia
         : zones.length === 3
           ? t('Middle')
           : t('Zone {n}', { n: idx + 1 });
+  const flexCount = zones.filter((z) => !isFixedZone(z)).length;
 
   // Listed top to bottom to match the drawing; the array is stored bottom to top.
   const ordered = zones.map((z, idx) => ({ z, idx })).reverse();
   return (
     <>
-      {ordered.map(({ z, idx }) => (
-        <div key={z.id} className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-600">{zoneName(idx)} zone</span>
-            <div className="flex gap-0.5 text-slate-500">
-              <button title={t('Move up')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, 1)}>
-                <ArrowUp size={13} />
-              </button>
-              <button title={t('Move down')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, -1)}>
-                <ArrowDown size={13} />
-              </button>
-              <button
-                title={t('Remove zone')}
-                className="rounded p-0.5 hover:bg-red-100 hover:text-red-600 disabled:opacity-30"
-                disabled={zones.length <= 1}
-                onClick={() => set(zones.filter((x) => x.id !== z.id))}
-              >
-                <X size={13} />
-              </button>
-            </div>
-          </div>
-          <select
-            className="field"
-            value={z.type}
-            onChange={(e) => {
-              const type = e.target.value as TallZoneType;
-              patch(z.id, { type, drawerCount: type === 'drawers' ? (z.drawerCount ?? 3) : undefined });
-            }}
-          >
-            {(Object.keys(TALL_ZONE_LABELS) as TallZoneType[]).map((t) => (
-              <option key={t} value={t}>
-                {tr(TALL_ZONE_LABELS[t])}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-1.5">
-            <NumField
-              className="flex-1"
-              value={z.heightPct}
-              suffix="%"
-              min={1}
-              max={100}
-              step={0.5}
-              onChange={(v) => patch(z.id, { heightPct: v })}
-            />
-            <NumField
-              className="flex-1"
-              value={(z.heightPct / 100) * usable}
-              min={1}
-              max={usable}
-              step={0.5}
-              onChange={(v) => patch(z.id, { heightPct: round1((v / usable) * 100) })}
-            />
-          </div>
-          {z.type === 'drawers' && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">{t('Drawers')}</span>
-              <Chips
-                options={[1, 2, 3, 4, 5]}
-                value={z.drawerCount ?? 3}
-                onChange={(n) => patch(z.id, { drawerCount: n })}
-              />
-            </div>
-          )}
+      <Field label="Ready-made towers">
+        <div className="flex flex-wrap gap-1">
+          {(Object.keys(TOWER_PRESET_LABELS) as TowerPreset[]).map((p) => (
+            <button key={p} className="chip" onClick={() => set(towerPreset(item, p))}>
+              {t(TOWER_PRESET_LABELS[p])}
+            </button>
+          ))}
         </div>
-      ))}
-      <button className="btn w-full justify-center" onClick={() => set([...zones, makeZone('door', 20)])}>
+      </Field>
+      {ordered.map(({ z, idx }) => {
+        const sizes = APPLIANCE_ZONE_CM[z.type];
+        const focused = z.id === zoneId;
+        return (
+          <div
+            key={z.id}
+            ref={(el) => {
+              if (el) cards.current.set(z.id, el);
+              else cards.current.delete(z.id);
+            }}
+            onClick={() => onZone?.(z.id)}
+            className={`space-y-1.5 rounded border p-2 ${focused ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500' : 'border-slate-200 bg-slate-50'}`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-600">
+                {t('{zone} zone', { zone: zoneName(idx) })}
+                <span className="ml-1.5 font-mono font-normal text-slate-500">{fmt(heights[idx])} cm</span>
+              </span>
+              <div className="flex gap-0.5 text-slate-500">
+                <button title={t('Move up')} className="rounded p-0.5 hover:bg-slate-200" onClick={() => move(idx, 1)}>
+                  <ArrowUp size={13} />
+                </button>
+                <button
+                  title={t('Move down')}
+                  className="rounded p-0.5 hover:bg-slate-200"
+                  onClick={() => move(idx, -1)}
+                >
+                  <ArrowDown size={13} />
+                </button>
+                <button
+                  title={t('Remove zone')}
+                  className="rounded p-0.5 hover:bg-red-100 hover:text-red-600 disabled:opacity-30"
+                  disabled={zones.length <= 1}
+                  onClick={() => fit(zones.filter((x) => x.id !== z.id))}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+            <select
+              className="field"
+              value={z.type}
+              onChange={(e) =>
+                fit(zones.map((x) => (x.id === z.id ? retypeZone(x, e.target.value as TallZoneType) : x)))
+              }
+            >
+              {(Object.keys(TALL_ZONE_LABELS) as TallZoneType[]).map((type) => (
+                <option key={type} value={type}>
+                  {tr(TALL_ZONE_LABELS[type])}
+                </option>
+              ))}
+            </select>
+            {sizes ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Opening')}</span>
+                <Chips
+                  options={sizes}
+                  value={sizes.find((h) => Math.abs(h - z.heightCm) < 0.05) ?? null}
+                  onChange={(h) => patch(z.id, { heightCm: h })}
+                  render={(h) => `${h} cm`}
+                />
+              </div>
+            ) : flexCount > 1 ? (
+              <NumField
+                value={heights[idx]}
+                min={MIN_ZONE_CM}
+                max={box}
+                step={0.5}
+                commitOnBlur
+                onChange={(v) => set(setZoneHeight(zones, z.id, v, box))}
+              />
+            ) : (
+              <p className="text-[11px] text-slate-500">{t('Fills the rest of the tower.')}</p>
+            )}
+            {z.type === 'drawers' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Drawers')}</span>
+                <Chips
+                  options={[1, 2, 3, 4, 5]}
+                  value={z.drawerCount ?? 3}
+                  onChange={(n) => patch(z.id, { drawerCount: n })}
+                />
+              </div>
+            )}
+            {z.type === 'door' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Front')}</span>
+                {/* Hinged doors (1 or 2) or one lift-up flap (#19). */}
+                <Chips
+                  options={['1', '2', 'flap'] as ('1' | '2' | 'flap')[]}
+                  value={z.flap ? 'flap' : (String(z.doorCount ?? 1) as '1' | '2')}
+                  onChange={(v) =>
+                    patch(
+                      z.id,
+                      v === 'flap'
+                        ? { flap: true, doorCount: undefined }
+                        : { flap: undefined, doorCount: v === '2' ? 2 : 1 },
+                    )
+                  }
+                  render={(v) => (v === 'flap' ? 'Flap' : v === '2' ? t('{n} Doors', { n: 2 }) : '1 Door')}
+                />
+              </div>
+            )}
+            {(z.type === 'door' || z.type === 'open') && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">{t('Shelves')}</span>
+                <Chips
+                  options={[0, 1, 2, 3, 4, 5]}
+                  value={z.shelfCount ?? 0}
+                  onChange={(n) => patch(z.id, { shelfCount: n })}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <button className="btn w-full justify-center" onClick={() => fit([...zones, makeZone('door', 30)])}>
         <Plus size={14} /> {t('Add zone on top')}
       </button>
-      <SumBadge
-        total={sum(zones.map((z) => z.heightPct))}
-        onNormalize={() => {
-          const n = normalizePcts(zones.map((z) => z.heightPct));
-          set(zones.map((z, i) => ({ ...z, heightPct: n[i] })));
-        }}
-      />
+      {error && <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
+      <p className="text-[11px] text-slate-400">
+        {t('Appliances keep their real size. Drag the lines between zones in the drawing to resize them.')}
+      </p>
     </>
+  );
+}
+
+/** Where the fridge's front is compared with the cabinet fronts of its wall (#23). */
+function FridgeFront({
+  wall,
+  item,
+  onUpdateWall,
+}: {
+  wall: WallRun;
+  item: KitchenItem;
+  onUpdateWall?: (patch: Partial<WallRun>) => void;
+}) {
+  const diff = fridgeFrontDiff(wall, item);
+  if (diff === null) return null;
+  const cm = fmt(Math.abs(diff));
+  const offset = round1((wall.wallOffsetCm ?? 0) + diff);
+  return (
+    <div data-fridge-front={diff}>
+      <span className="label">{t('Front')}</span>
+      <p className={`text-xs ${diff > 0.5 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>
+        {Math.abs(diff) <= 0.5
+          ? t('Flush with the cabinet fronts')
+          : diff > 0
+            ? t('Sticks out {cm} cm past the cabinet fronts', { cm })
+            : t('Sits back {cm} cm from the cabinet fronts', { cm })}
+      </p>
+      {wall.kind === 'wall' &&
+        diff > 0.5 &&
+        offset <= 50 &&
+        (onUpdateWall ? (
+          <button
+            className="btn mt-1.5"
+            data-line-up={offset}
+            title={t('Moves all cabinets on this wall {cm} cm from the wall; the fridge stays against it.', {
+              cm: fmt(offset),
+            })}
+            onClick={() => onUpdateWall({ wallOffsetCm: offset })}
+          >
+            {t('Line up: cabinets {cm} cm from the wall', { cm: fmt(offset) })}
+          </button>
+        ) : (
+          <p className="mt-1 text-[11px] text-slate-500">
+            {t('To line it up, set this wall\'s "From wall" to {cm} cm (in the bar above).', { cm: fmt(offset) })}
+          </p>
+        ))}
+    </div>
   );
 }
 
@@ -351,6 +583,16 @@ interface Props {
   /** Rule violations involving this item. */
   problems: Violation[];
   onFix: (v: Violation) => void;
+  /** Silence one of the element's warnings (#16). */
+  onSilence?: (v: Violation) => void;
+  /** Tall cabinet (#17): the zone picked in the drawing, and picking one here. */
+  zoneId?: string | null;
+  onZone?: (id: string) => void;
+  /** The project's door handle positions, and making one the default for a kind of cabinet (#18). */
+  handleDefaults?: HandleDefaults;
+  onHandleDefault?: (kind: HandleKind, pos: HandlePosition) => void;
+  /** Change the element's wall (#23: the fridge's "Line up" sets the wall's distance from the wall). */
+  onUpdateWall?: (patch: Partial<WallRun>) => void;
 }
 
 export function Inspector({
@@ -364,6 +606,12 @@ export function Inspector({
   onDelete,
   problems,
   onFix,
+  onSilence,
+  zoneId,
+  onZone,
+  handleDefaults,
+  onHandleDefault,
+  onUpdateWall,
 }: Props) {
   const [yUnlocked, setYUnlocked] = useState(false);
   useEffect(() => setYUnlocked(false), [item.id]);
@@ -386,7 +634,12 @@ export function Inspector({
         />
         {problems.length > 0 && (
           <div className="mt-3">
-            <ProblemsList violations={problems} title="Problems with this element" onFix={onFix} />
+            <ProblemsList
+              violations={problems}
+              title="Problems with this element"
+              onFix={onFix}
+              onSilence={onSilence}
+            />
           </div>
         )}
       </div>
@@ -573,22 +826,41 @@ export function Inspector({
                   />
                 </Field>
               )}
-              <Field label="Shelves inside">
-                <Chips
-                  options={[0, 1, 2, 3, 4, 5]}
-                  value={item.shelfCount ?? 0}
-                  onChange={(shelfCount) => onChange({ shelfCount: shelfCount || undefined })}
-                />
-              </Field>
+              {item.frontType === 'doors' && item.doorCount === 1 && (
+                <Field label="Door hinge side">
+                  <Chips
+                    options={['left', 'right'] as ('left' | 'right')[]}
+                    value={item.doorHinge ?? 'left'}
+                    onChange={(doorHinge) => onChange({ doorHinge })}
+                    render={(v) => (v === 'left' ? 'Left' : 'Right')}
+                  />
+                </Field>
+              )}
+              {item.frontType === 'doors' && (
+                <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
+              )}
+              {!isVegStorage(item) && (
+                <Field label="Shelves inside">
+                  <Chips
+                    options={[0, 1, 2, 3, 4, 5]}
+                    value={item.shelfCount ?? 0}
+                    onChange={(shelfCount) => onChange({ shelfCount: shelfCount || undefined })}
+                  />
+                </Field>
+              )}
             </>
           )}
+          <VegField item={item} onChange={onChange} />
         </Section>
       )}
 
       {item.category === 'tall_cabinet' && (
-        <Section title={`Tower Zones (box ${fmt(boxHeight(item))} cm)`}>
-          <TallZones item={item} onChange={onChange} />
-          {item.tallZones?.some((z) => z.type === 'door') && (
+        <Section title={t('Tower zones (box {cm} cm)', { cm: fmt(boxHeight(item)) })}>
+          <TallZones item={item} onChange={onChange} zoneId={zoneId} onZone={onZone} />
+          {item.tallZones?.some((z) => z.type === 'door' && !z.flap) && (
+            <HandleField item={item} defaults={handleDefaults} onChange={onChange} onDefault={onHandleDefault} />
+          )}
+          {item.tallZones?.some((z) => z.type === 'door' && !z.flap && z.doorCount !== 2) && (
             <Field label="Door hinge side">
               <Chips
                 options={['left', 'right'] as ('left' | 'right')[]}
@@ -699,6 +971,7 @@ export function Inspector({
               />
             </Field>
           )}
+          <FridgeFront wall={wall} item={item} onUpdateWall={onUpdateWall} />
         </Section>
       )}
 

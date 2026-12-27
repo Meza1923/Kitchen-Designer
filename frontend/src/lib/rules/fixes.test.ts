@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KitchenItem, ProjectData, WallSide } from '../../types';
 import { createItem, createRoomWalls, DEFAULT_ROOM } from '../defaults';
 import { normalizeWall } from '../geometry';
-import { applyAllFixes, checkProject, type Violation } from '.';
+import { applyAllFixes, changedItem, checkProject, type Violation } from '.';
 
 const room = { ...DEFAULT_ROOM };
 const item = (p: Partial<KitchenItem>): KitchenItem => ({ ...createItem(p.category ?? 'base_cabinet'), ...p });
@@ -147,5 +147,20 @@ describe('filler fixes', () => {
               }
     expect(tried).toBeGreaterThan(300);
     expect(bad).toEqual([]);
+  });
+});
+
+describe('after one fix, what to select (#22)', () => {
+  it('the filler it added, not the cabinet it narrowed', () => {
+    const data = project({ west: [{ x: 240 }], north: [{ x: 60, frontType: 'drawers' }] });
+    const v = checkProject(data).find((p) => p.fix && p.fix.label.includes('filler'))!;
+    const fixed = v.fix!.apply(data) as ProjectData;
+    const picked = changedItem(data, fixed)!;
+    const item = fixed.walls.find((w) => w.id === picked.runId)!.items.find((i) => i.id === picked.itemId)!;
+    expect(item.category).toBe('filler');
+  });
+  it('nothing when nothing changed', () => {
+    const data = project({ north: [] });
+    expect(changedItem(data, data)).toBeNull();
   });
 });

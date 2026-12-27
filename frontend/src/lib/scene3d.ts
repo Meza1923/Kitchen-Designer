@@ -1,6 +1,22 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { KitchenItem, ProjectData, WallRun } from '../types';
+import type { HandleDefaults, KitchenItem, Paint, ProjectColours, ProjectData, WallRun } from '../types';
+import {
+  areaPaint,
+  backsplashPaint,
+  backsplashHeight,
+  cabinetPaint,
+  doorStyle,
+  handleFinish,
+  hexToNumber,
+  ledStrips,
+  paintOf,
+  partPaint,
+  pendants,
+  type Area,
+} from './colours';
+import { materialTexture, tileCm, worldUVs } from './materials3d';
+import { frontPanels, type Panel } from './fronts';
 import {
   boxHeight,
   computeCountertops,
@@ -13,6 +29,7 @@ import {
 } from './geometry';
 import {
   countertopRects,
+  itemFrame,
   islandRect,
   endProfiles,
   islandTop,
@@ -38,13 +55,13 @@ import { roomOutline } from './outline';
  */
 
 const C = {
-  floor: 0xe7e5e4,
   wall: 0xf5f5f4,
   carcass: 0xf1f5f9,
   front: 0xffffff,
   plinth: 0x94a3b8,
-  counter: 0xd6d3d1,
   handle: 0x475569,
+  /** Vegetable storage (#21): the dark inside seen through a lattice front. */
+  latticeBack: 0x475569,
   dark: 0x1e293b,
   steel: 0xe2e8f0,
   hatch: 0xcbd5e1,
@@ -56,7 +73,6 @@ const C = {
 };
 
 const FRONT = 1.8; // front panel thickness (cm)
-const GAP = 0.3; // reveal between fronts (cm)
 const T = WALL_THICKNESS_CM;
 
 export interface WallMeta {
@@ -74,14 +90,38 @@ const FINISHES = {
   screen: { color: 0x0f172a, roughness: 0.1, emissive: 0x38bdf8, emissiveIntensity: 0.55 },
   led: { color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 1 },
   ceramic: { color: 0xffffff, roughness: 0.45 },
+  // Handle finishes (#25)
+  matteBlack: { color: 0x1f2328, metalness: 0.2, roughness: 0.55 },
+  brass: { color: 0xc6a15b, metalness: 0.9, roughness: 0.32 },
   waterGlass: { color: 0xbae6fd, roughness: 0.05, opacity: 0.45, depthWrite: false },
 } satisfies Record<string, THREE.MeshStandardMaterialParameters>;
 type Finish = keyof typeof FINISHES;
+
+/** A plain colour, or a painted one (#24: hex + matte / gloss). */
+type Colour = number | Paint;
+/** Mesh options: picking data (item and, for fronts, its index; or a painted area, #24) and drawing options. */
+type BoxOptions = {
+  opacity?: number;
+  edges?: boolean;
+  item?: KitchenItem;
+  run?: WallRun;
+  part?: number;
+  area?: Area;
+  /** A ready material instead of the colour (handles, #25). */
+  material?: THREE.Material;
+};
+
+/** A front picked in the Colours mode (#24): outlined in amber. */
+export interface PickedPart {
+  itemId: string;
+  part: number;
+}
 
 class Builder {
   private mats = new Map<string, THREE.MeshStandardMaterial>();
   readonly edge = new THREE.LineBasicMaterial({ color: 0x334155 });
   readonly edgeSelected = new THREE.LineBasicMaterial({ color: 0x2563eb });
+  readonly edgePart = new THREE.LineBasicMaterial({ color: 0xf59e0b });
 
   private special = new Map<string, THREE.MeshStandardMaterial>();
 
@@ -89,7 +129,30 @@ class Builder {
     public selectedId: string | null,
     /** Environment map for reflective appliance materials; without one they fall back to a duller look. */
     private envMap: THREE.Texture | null = null,
+    /** The kitchen's colours (#24). */
+    readonly colours: ProjectColours | undefined = undefined,
+    /** The front picked in the Colours mode (#24). */
+    readonly picked: PickedPart | null = null,
+    /** Dark outlines on every edge; off in the Colours mode for a realistic look (#25). */
+    readonly outlines = true,
   ) {}
+
+  /** The handle material for the project's handle finish (#25). */
+  handle() {
+    const f = handleFinish(this.colours);
+    return this.finish(f === 'black' ? 'matteBlack' : f);
+  }
+
+  /** Outline of a picked front (#24), drawn just outside it. */
+  partOutline(parent: THREE.Object3D, r: Rect, y0: number, y1: number) {
+    const lines = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w + 0.8, y1 - y0 + 0.8, r.h + 0.8)),
+      this.edgePart,
+    );
+    lines.position.set(r.x + r.w / 2, (y0 + y1) / 2, r.y + r.h / 2);
+    lines.raycast = () => {};
+    parent.add(lines);
+  }
 
   /** Appliance surface finish (see FINISHES), reflecting the environment map when there is one. */
   finish(name: Finish) {
@@ -147,6 +210,94 @@ class Builder {
     parent.add(mesh);
   }
 
+  private latticeTexture: THREE.Texture | null = null;
+
+  /**
+   * A thin lattice (diamond trellis) panel over plan rect `r` between y0..y1 (#21): crossing diagonal slats every
+   * 3 cm, the holes cut out. `along` is the panel's width along its run (sets the pattern's scale).
+   */
+  lattice(
+    parent: THREE.Object3D,
+    r: Rect,
+    y0: number,
+    y1: number,
+    along: number,
+    o: { item?: KitchenItem; run?: WallRun; part?: number },
+  ) {
+    const h = y1 - y0;
+    if (along <= 0.5 || h <= 0.5) return;
+    if (!this.latticeTexture) {
+      // One 3 × 3 cm tile: two crossing slats; transparent between them.
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d')!;
+      g.strokeStyle = '#f8fafc';
+      g.lineWidth = 14;
+      for (const [ax, ay, bx, by] of [
+        [-32, 32, 32, -32],
+        [0, 64, 64, 0],
+        [32, 96, 96, 32],
+        [-32, 32, 32, 96],
+        [0, 0, 64, 64],
+        [32, -32, 96, 32],
+      ]) {
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.lineTo(bx, by);
+        g.stroke();
+      }
+      this.latticeTexture = new THREE.CanvasTexture(c);
+      this.latticeTexture.wrapS = this.latticeTexture.wrapT = THREE.RepeatWrapping;
+      this.latticeTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    const map = this.latticeTexture.clone();
+    map.needsUpdate = true;
+    map.repeat.set(along / 3, h / 3);
+    const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.8, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(r.w, h, r.h), mat);
+    mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (o.item) mesh.userData = { itemId: o.item.id, runId: o.run?.id, part: o.part };
+    parent.add(mesh);
+  }
+
+  /** Box-mapped UVs at real scale for a material look (#25); plain colours need none. */
+  texture(geom: THREE.BufferGeometry, color: Colour, at: THREE.Vector3, area?: string) {
+    if (typeof color === 'object' && color.texture) worldUVs(geom, tileCm(color.texture, area), at);
+  }
+
+  /** A painted slab with slightly rounded edges (countertops, #25), pickable as `area`. */
+  slab(parent: THREE.Object3D, r: Rect, y0: number, y1: number, color: Colour, area: Area) {
+    const h = y1 - y0;
+    if (r.w <= 0.01 || r.h <= 0.01 || h <= 0.01) return;
+    const geom = new RoundedBoxGeometry(r.w, h, r.h, 2, Math.min(0.6, h / 2, r.w / 2, r.h / 2));
+    const mesh = new THREE.Mesh(geom, this.mat(color, 1, area));
+    mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    this.texture(geom, color, mesh.position, area);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData = { area };
+    parent.add(mesh);
+    if (this.outlines) {
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, h, r.h)), this.edge);
+      lines.position.copy(mesh.position);
+      lines.raycast = () => {};
+      parent.add(lines);
+    }
+  }
+
+  /** Dark outline of a box (blue when `item` is selected), for shapes built from several edge-less pieces. */
+  edges(parent: THREE.Object3D, r: Rect, y0: number, y1: number, item?: KitchenItem) {
+    if (!this.outlines && item?.id !== this.selectedId) return; // the Colours mode draws no outlines (#25)
+    const h = y1 - y0;
+    const lines = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w, h, r.h)),
+      item?.id === this.selectedId ? this.edgeSelected : this.edge,
+    );
+    lines.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    lines.raycast = () => {};
+    parent.add(lines);
+  }
+
   /** Selection outline only (for items drawn without edges). */
   outline(parent: THREE.Object3D, r: Rect, y0: number, y1: number) {
     const h = y1 - y0;
@@ -159,34 +310,42 @@ class Builder {
     parent.add(lines);
   }
 
-  mat(color: number, opacity = 1) {
-    const key = `${color}:${opacity}`;
+  mat(color: Colour, opacity = 1, area?: string) {
+    // A painted colour (#24) may be gloss: smoother, and reflecting the room when there is an environment map.
+    const gloss = typeof color === 'object' && color.finish === 'gloss';
+    const value = typeof color === 'object' ? hexToNumber(color.hex) : color;
+    // A material look (#25) carries the colour in its texture.
+    const map = typeof color === 'object' && color.texture ? materialTexture(color.texture, color.hex, area) : null;
+    const key = `${value}:${opacity}:${gloss}:${map?.uuid ?? ''}`;
     let m = this.mats.get(key);
     if (!m) {
-      m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, transparent: opacity < 1, opacity });
+      m = new THREE.MeshStandardMaterial({
+        color: map ? 0xffffff : value,
+        map,
+        roughness: gloss ? 0.22 : 0.85,
+        metalness: 0,
+        transparent: opacity < 1,
+        opacity,
+        ...(gloss && this.envMap ? { envMap: this.envMap, envMapIntensity: 0.6 } : {}),
+      });
       this.mats.set(key, m);
     }
     return m;
   }
 
   /** Axis-aligned box over plan rect `r` between heights y0..y1. */
-  box(
-    parent: THREE.Object3D,
-    r: Rect,
-    y0: number,
-    y1: number,
-    color: number,
-    o: { opacity?: number; edges?: boolean; item?: KitchenItem; run?: WallRun } = {},
-  ) {
+  box(parent: THREE.Object3D, r: Rect, y0: number, y1: number, color: Colour, o: BoxOptions = {}) {
     const h = y1 - y0;
     if (r.w <= 0.01 || r.h <= 0.01 || h <= 0.01) return;
     const geom = new THREE.BoxGeometry(r.w, h, r.h);
-    const mesh = new THREE.Mesh(geom, this.mat(color, o.opacity));
+    const mesh = new THREE.Mesh(geom, o.material ?? this.mat(color, o.opacity, o.area));
     mesh.position.set(r.x + r.w / 2, y0 + h / 2, r.y + r.h / 2);
+    this.texture(geom, color, mesh.position, o.area);
     mesh.castShadow = mesh.receiveShadow = (o.opacity ?? 1) === 1;
-    if (o.item) mesh.userData = { itemId: o.item.id, runId: o.run?.id };
+    if (o.item) mesh.userData = { itemId: o.item.id, runId: o.run?.id, part: o.part };
+    else if (o.area) mesh.userData = { area: o.area };
     parent.add(mesh);
-    if (o.edges !== false) {
+    if (o.edges !== false && (this.outlines || (o.item && o.item.id === this.selectedId))) {
       const lines = new THREE.LineSegments(
         new THREE.EdgesGeometry(geom),
         o.item?.id === this.selectedId ? this.edgeSelected : this.edge,
@@ -220,79 +379,64 @@ class Builder {
   }
 }
 
-interface Panel {
-  a0: number;
-  a1: number;
-  y0: number;
-  y1: number;
-  color?: number;
-  /** Optional dark window inset as fractions of the panel. */
-  window?: { fa0: number; fa1: number; fy0: number; fy1: number };
-  /** Built-in appliance front instead of a cabinet panel (#12). */
-  appliance?: 'oven' | 'microwave' | 'coffee';
-  handle?: 'top' | 'bottom' | 'middle' | 'drawer';
-  hinge?: 'left' | 'right';
+/** The top rail of a lattice front of height `h` (cm), which carries the handle (#21). */
+const latticeTopRail = (h: number) => Math.min(Math.max(7, h * 0.24), h * 0.4);
+
+/**
+ * A vegetable front (#21): a solid frame (5 cm rails, a wider top rail for the handle) around a recessed lattice
+ * panel, with the dark inside of the cabinet showing through the lattice.
+ */
+function latticeFront(
+  b: Builder,
+  group: THREE.Object3D,
+  f: Frame,
+  depth: number,
+  p: Panel,
+  o: { item: KitchenItem; run: WallRun; part: number },
+  paint: Colour,
+) {
+  const w = p.a1 - p.a0;
+  const h = p.y1 - p.y0;
+  const rail = Math.min(5, w * 0.15);
+  const top = latticeTopRail(h);
+  const bottom = Math.min(rail, h * 0.15);
+  const [x0, x1, y0, y1] = [p.a0 + rail, p.a1 - rail, p.y0 + bottom, p.y1 - top];
+  const front = localRect(f, p.a0, p.a1, depth - FRONT, depth);
+  const rails = (ax: number, bx: number, ya: number, yb: number) =>
+    b.box(group, localRect(f, ax, bx, depth - FRONT, depth), ya, yb, paint, { ...o, edges: false });
+  rails(p.a0, p.a1, y1, p.y1); // top rail, carrying the handle
+  rails(p.a0, p.a1, p.y0, y0); // bottom rail
+  rails(p.a0, x0, y0, y1); // sides
+  rails(x1, p.a1, y0, y1);
+  b.edges(group, front, p.y0, p.y1, o.item);
+  b.edges(group, localRect(f, x0, x1, depth - FRONT, depth), y0, y1, o.item);
+  b.box(group, localRect(f, x0, x1, depth - FRONT, depth - FRONT + 0.2), y0, y1, C.latticeBack, { ...o, edges: false });
+  b.lattice(group, localRect(f, x0, x1, depth - 1.2, depth - 0.8), y0, y1, x1 - x0, o);
 }
 
-/** Front panels (doors / drawers / zones) of a cabinet box spanning a0..a1 × y0..y1. */
-function frontPanels(item: KitchenItem, a0: number, a1: number, y0: number, y1: number): Panel[] {
-  const g = GAP;
-  const doors = (count: number, handle: Panel['handle'], ya = y0, yb = y1, hinge: Panel['hinge'] = 'left'): Panel[] =>
-    count === 2
-      ? [
-          { a0: a0 + g, a1: (a0 + a1) / 2 - g / 2, y0: ya + g, y1: yb - g, handle, hinge: 'left' },
-          { a0: (a0 + a1) / 2 + g / 2, a1: a1 - g, y0: ya + g, y1: yb - g, handle, hinge: 'right' },
-        ]
-      : [{ a0: a0 + g, a1: a1 - g, y0: ya + g, y1: yb - g, handle, hinge }];
-  const drawers = (pcts: number[], ya = y0, yb = y1): Panel[] => {
-    const total = pcts.reduce((s, p) => s + p, 0) || 1;
-    let top = yb;
-    return pcts.map((p) => {
-      const h = ((yb - ya) * p) / total;
-      const panel: Panel = { a0: a0 + g, a1: a1 - g, y0: top - h + g / 2, y1: top - g / 2, handle: 'drawer' };
-      top -= h;
-      return panel;
-    });
-  };
-
-  switch (item.category) {
-    case 'base_cabinet':
-    case 'upper_cabinet':
-      if (item.frontType === 'open') return [];
-      if (item.frontType === 'drawers') {
-        const pcts =
-          item.drawerSplitPcts.length === item.drawerCount ? item.drawerSplitPcts : Array(item.drawerCount).fill(1);
-        return drawers(pcts);
-      }
-      return doors(item.doorCount, item.category === 'upper_cabinet' ? 'bottom' : 'top');
-    case 'tall_cabinet': {
-      const zones = item.tallZones ?? [];
-      const total = zones.reduce((s, z) => s + z.heightPct, 0) || 1;
-      let bottom = y0;
-      return zones.flatMap((z) => {
-        const h = ((y1 - y0) * z.heightPct) / total;
-        const ya = bottom;
-        const yb = bottom + h;
-        bottom = yb;
-        switch (z.type) {
-          case 'drawers':
-            return drawers(Array(Math.max(1, z.drawerCount ?? 3)).fill(1), ya, yb);
-          case 'door':
-            return doors(1, 'middle', ya, yb, item.doorHinge ?? 'left');
-          case 'oven':
-          case 'microwave':
-          case 'coffee':
-            return [{ a0: a0 + g, a1: a1 - g, y0: ya + g, y1: yb - g, appliance: z.type }];
-          case 'open':
-            return [];
-        }
-      });
-    }
-    case 'under_counter_oven':
-      return [{ a0: a0 + g, a1: a1 - g, y0: y0 + g, y1: y1 - g, appliance: 'oven' }];
-    default:
-      return [];
-  }
+/**
+ * A shaker front (#25): a frame of rails at full thickness around a recessed centre panel. All of it carries the
+ * front's colour and index, so it paints and picks like a flat front.
+ */
+function shakerFront(
+  b: Builder,
+  group: THREE.Object3D,
+  f: Frame,
+  depth: number,
+  p: Panel,
+  paint: Colour,
+  o: { item: KitchenItem; run: WallRun; part: number },
+) {
+  const rail = Math.min(7, Math.max(4, Math.min(p.a1 - p.a0, p.y1 - p.y0) * 0.14));
+  const [x0, x1, y0, y1] = [p.a0 + rail, p.a1 - rail, p.y0 + rail, p.y1 - rail];
+  const piece = (ax: number, bx: number, ya: number, yb: number, front = depth) =>
+    b.box(group, localRect(f, ax, bx, depth - FRONT, front), ya, yb, paint, { ...o, edges: false });
+  piece(p.a0, p.a1, y1, p.y1); // top rail
+  piece(p.a0, p.a1, p.y0, y0); // bottom rail
+  piece(p.a0, x0, y0, y1); // stiles
+  piece(x1, p.a1, y0, y1);
+  piece(x0, x1, y0, y1, depth - 0.8); // the panel, set back 0.8 cm
+  b.edges(group, localRect(f, p.a0, p.a1, depth - FRONT, depth), p.y0, p.y1, o.item);
 }
 
 function addPanels(
@@ -304,29 +448,42 @@ function addPanels(
   run: WallRun,
   panels: Panel[],
 ) {
-  for (const p of panels) {
+  panels.forEach((p, part) => {
     if (p.appliance) {
       applianceFront(b, group, f, depth, p.a0, p.a1, p.y0, p.y1, p.appliance, { item, run });
-      continue;
+      return;
     }
-    b.box(group, localRect(f, p.a0, p.a1, depth - FRONT, depth), p.y0, p.y1, p.color ?? C.front, { item, run });
     const w = p.a1 - p.a0;
     const h = p.y1 - p.y0;
+    // Each front has its own colour (#24) and carries its index for picking in the Colours mode.
+    const paint = p.color ?? partPaint(b.colours, item, part);
+    const front = localRect(f, p.a0, p.a1, depth - FRONT, depth);
+    if (p.vent) latticeFront(b, group, f, depth, p, { item, run, part }, paint);
+    else if (doorStyle(b.colours) === 'shaker' && w >= 20 && h >= 20)
+      shakerFront(b, group, f, depth, p, paint, { item, run, part });
+    else b.box(group, front, p.y0, p.y1, paint, { item, run, part });
+    if (b.picked?.itemId === item.id && b.picked.part === part) b.partOutline(group, front, p.y0, p.y1);
     if (p.window) {
       const wr = localRect(f, p.a0 + w * p.window.fa0, p.a0 + w * p.window.fa1, depth, depth + 0.3);
       b.box(group, wr, p.y0 + h * p.window.fy0, p.y0 + h * p.window.fy1, C.dark, { item, run, edges: false });
     }
-    if (!p.handle) continue;
-    if (p.handle === 'drawer') {
+    if (!p.handle) return;
+    if (p.handle === 'drawer' || p.handle === 'flap') {
       const hw = Math.min(w * 0.4, 30);
-      const cy = p.y1 - Math.min(h / 2, 6);
+      // A lattice drawer's handle sits in the middle of its top rail (#21).
+      const cy =
+        p.handle === 'flap'
+          ? p.y0 + Math.min(h / 2, 6)
+          : p.vent
+            ? p.y1 - latticeTopRail(h) / 2
+            : p.y1 - Math.min(h / 2, 6);
       b.box(
         group,
         localRect(f, p.a0 + (w - hw) / 2, p.a0 + (w + hw) / 2, depth, depth + 2),
         cy - 0.6,
         cy + 0.6,
         C.handle,
-        { edges: false, item, run },
+        { edges: false, item, run, part, material: b.handle() },
       );
     } else {
       const ax = p.hinge === 'right' ? p.a0 + 4 : p.a1 - 4;
@@ -337,9 +494,11 @@ function addPanels(
         edges: false,
         item,
         run,
+        part,
+        material: b.handle(),
       });
     }
-  }
+  });
 }
 
 /** A chrome bar handle on two stand-offs, horizontal along the run at height y, centred on along-position c. */
@@ -464,6 +623,28 @@ function applianceFront(
     b.cylinder(group, toPlan(f, s, depth - 3), y0 + h * 0.55, 0.6, 3, b.finish('chrome'), null, o);
 }
 
+/** A cabinet body with one front (integrated dishwasher, pull-out trash): front 0 for painting (#24). */
+function singleFront(
+  b: Builder,
+  group: THREE.Object3D,
+  f: Frame,
+  item: KitchenItem,
+  run: WallRun,
+  y0: number,
+  y1: number,
+) {
+  const [a0, a1, d] = [item.x, item.x + item.width, item.depth];
+  b.box(group, localRect(f, a0, a1, 0, d - FRONT), y0, y1, cabinetPaint(b.colours, item), { item, run });
+  const front = localRect(f, a0 + 0.2, a1 - 0.2, d - FRONT, d);
+  const paint = partPaint(b.colours, item, 0);
+  const o = { item, run, part: 0 };
+  // Shaker doors (#25) apply to the integrated dishwasher and pull-out trash too, so they match their neighbours (R32).
+  if (doorStyle(b.colours) === 'shaker' && a1 - a0 >= 20 && y1 - y0 >= 20)
+    shakerFront(b, group, f, d, { a0: a0 + 0.2, a1: a1 - 0.2, y0: y0 + 0.2, y1: y1 - 0.2 }, paint, o);
+  else b.box(group, front, y0 + 0.2, y1 - 0.2, paint, o);
+  if (b.picked?.itemId === item.id && b.picked.part === 0) b.partOutline(group, front, y0 + 0.2, y1 - 0.2);
+}
+
 function addItem(
   b: Builder,
   group: THREE.Object3D,
@@ -471,6 +652,7 @@ function addItem(
   run: WallRun,
   item: KitchenItem,
   counterThickness: number,
+  handles?: HandleDefaults,
 ) {
   const a0 = item.x;
   const a1 = item.x + item.width;
@@ -491,25 +673,28 @@ function addItem(
         // Open cabinet: built from boards so the inside and its shelves show.
         const t = 1.8;
         const [yb, yt] = [y0 + tk, y1];
+        const paint = cabinetPaint(b.colours, item); // #24
         b.box(group, localRect(f, a0, a1, 0, t), yb, yt, C.carcass, o); // back
-        b.box(group, localRect(f, a0, a0 + t, 0, d), yb, yt, C.front, o); // sides
-        b.box(group, localRect(f, a1 - t, a1, 0, d), yb, yt, C.front, o);
-        b.box(group, localRect(f, a0 + t, a1 - t, 0, d), yb, yb + t, C.front, o); // bottom, top
-        b.box(group, localRect(f, a0 + t, a1 - t, 0, d), yt - t, yt, C.front, o);
+        b.box(group, localRect(f, a0, a0 + t, 0, d), yb, yt, paint, o); // sides
+        b.box(group, localRect(f, a1 - t, a1, 0, d), yb, yt, paint, o);
+        b.box(group, localRect(f, a0 + t, a1 - t, 0, d), yb, yb + t, paint, o); // bottom, top
+        b.box(group, localRect(f, a0 + t, a1 - t, 0, d), yt - t, yt, paint, o);
         const n = item.shelfCount ?? 0;
         for (let k = 1; k <= n; k++) {
           const ys = yb + ((yt - yb) * k) / (n + 1);
-          b.box(group, localRect(f, a0 + t, a1 - t, t, d - 1), ys - t / 2, ys + t / 2, C.front, o);
+          b.box(group, localRect(f, a0 + t, a1 - t, t, d - 1), ys - t / 2, ys + t / 2, paint, o);
         }
         return;
       }
       const isCorner = item.category === 'corner_blocker';
-      b.box(group, localRect(f, a0, a1, 0, isCorner ? d : d - FRONT), y0 + tk, y1, isCorner ? C.hatch : C.carcass, o);
-      addPanels(b, group, f, d, item, run, frontPanels(item, a0, a1, y0 + tk, y0 + tk + boxHeight(item)));
+      // The cabinet's sides take its colour (#24), like painted side panels.
+      const sides = isCorner ? C.hatch : cabinetPaint(b.colours, item);
+      b.box(group, localRect(f, a0, a1, 0, isCorner ? d : d - FRONT), y0 + tk, y1, sides, o);
+      addPanels(b, group, f, d, item, run, frontPanels(item, a0, a1, y0 + tk, y0 + tk + boxHeight(item), handles));
       return;
     }
     case 'end_panel':
-      b.box(group, localRect(f, a0, a1, 0, d), y0, y1, C.front, o);
+      b.box(group, localRect(f, a0, a1, 0, d), y0, y1, cabinetPaint(b.colours, item), o);
       return;
     case 'hood': {
       // Chimney hood: a slim steel canopy with filters and a light strip underneath, and a chimney to the ceiling.
@@ -541,13 +726,13 @@ function addItem(
       return;
     case 'shelf':
       // Open wall shelf: a floating board (concealed fixings).
-      b.box(group, localRect(f, a0, a1, 0, d), y0, y1, C.front, o);
+      b.box(group, localRect(f, a0, a1, 0, d), y0, y1, cabinetPaint(b.colours, item), o);
       return;
     case 'filler': {
       // A plain panel flush with the cabinet fronts.
       const tk = item.hasToeKick ? item.toeKickHeight : 0;
       if (tk > 0) b.box(group, localRect(f, a0, a1, 0, d - 6), y0, y0 + tk, C.plinth, o);
-      b.box(group, localRect(f, a0, a1, 0, d), y0 + tk, y1, C.front, o);
+      b.box(group, localRect(f, a0, a1, 0, d), y0 + tk, y1, cabinetPaint(b.colours, item), o);
       return;
     }
     case 'fridge': {
@@ -645,19 +830,25 @@ function addItem(
         return;
       }
       // Integrated: a cabinet front like the units beside it, with its handle near the top.
-      b.box(group, localRect(f, a0, a1, 0, d - FRONT), y0 + tk, y1, C.carcass, o);
-      b.box(group, localRect(f, a0 + 0.2, a1 - 0.2, d - FRONT, d), y0 + tk + 0.2, y1 - 0.2, C.front, o);
+      singleFront(b, group, f, item, run, y0 + tk, y1);
       const hw = item.width * 0.25;
-      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, { ...o, edges: false });
+      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, {
+        ...o,
+        edges: false,
+        material: b.handle(),
+      });
       return;
     }
     case 'trash_cabinet': {
       const tk = item.hasToeKick ? item.toeKickHeight : 0;
       if (tk > 0) b.box(group, localRect(f, a0 + 0.5, a1 - 0.5, 0, d - 6), y0, y0 + tk, C.plinth, o);
-      b.box(group, localRect(f, a0, a1, 0, d - FRONT), y0 + tk, y1, C.carcass, o);
-      b.box(group, localRect(f, a0 + 0.2, a1 - 0.2, d - FRONT, d), y0 + tk + 0.2, y1 - 0.2, C.front, o);
+      singleFront(b, group, f, item, run, y0 + tk, y1);
       const hw = item.width * 0.25;
-      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, { ...o, edges: false });
+      b.box(group, localRect(f, a0 + hw, a1 - hw, d, d + 2), y1 - 7, y1 - 5.8, C.handle, {
+        ...o,
+        edges: false,
+        material: b.handle(),
+      });
       return;
     }
     case 'sink': {
@@ -935,8 +1126,9 @@ function addWall(b: Builder, root: THREE.Group, data: ProjectData, run: WallRun)
   // A partition's body is built once, from side A (side B only adds what is on its face).
   const body = !(run.kind === 'partition' && run.face === 'b');
 
+  // The room's walls take the wall colour (#25) and can be clicked to paint it.
   const piece = (x0: number, x1: number, y0: number, y1: number) =>
-    body && b.box(group, localRect(f, x0, x1, -T, 0), y0, y1, C.wall);
+    body && b.box(group, localRect(f, x0, x1, -T, 0), y0, y1, paintOf(b.colours, 'walls'), { area: 'walls' });
   const openings = run.items.filter((i) => isOpening(i.category)).sort((p, q) => p.x - q.x);
   let cursor = start;
   for (const op of openings) {
@@ -993,6 +1185,8 @@ function addWall(b: Builder, root: THREE.Group, data: ProjectData, run: WallRun)
       );
     }
   }
+  // The backsplash belongs to the wall, so it hides with it in the dollhouse view (R30).
+  addBacksplash(b, group, f, run);
   root.add(group);
 }
 
@@ -1009,18 +1203,99 @@ function addStool(b: Builder, root: THREE.Object3D, c: Pt, st: KitchenItem, run:
   if (st.id === b.selectedId) b.outline(root, { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r }, 0, seat);
 }
 
+/**
+ * A backsplash (#25) on the wall behind each countertop of a wall run, in the countertop's colour unless it has its
+ * own. It rises to the chosen height, never past the wall cabinets, hood or a window above it; without a chosen height
+ * it reaches them, or 60 cm where there are none. Pickable as the 'backsplash' area.
+ */
+function addBacksplash(b: Builder, group: THREE.Object3D, f: Frame, run: WallRun) {
+  const paint = backsplashPaint(b.colours);
+  if (!paint || run.kind === 'island') return;
+  const height = backsplashHeight(b.colours);
+  // It stops under wall cabinets, the hood and windows (it never covers the glass; R30).
+  const above = run.items.filter((i) => ['upper_cabinet', 'hood', 'window'].includes(i.category));
+  for (const c of computeCountertops(run)) {
+    const y0 = c.y + c.thickness;
+    // Split the slab where the height of what hangs above it changes.
+    const cuts = [c.x, c.x + c.width, ...above.flatMap((u) => [u.x, u.x + u.width])]
+      .filter((x) => x >= c.x && x <= c.x + c.width)
+      .sort((p, q) => p - q);
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const [x0, x1] = [cuts[k], cuts[k + 1]];
+      if (x1 - x0 < 0.5) continue;
+      const over = above.filter((u) => u.x < x1 - 0.1 && u.x + u.width > x0 + 0.1 && u.y > y0);
+      const cap = over.length ? Math.min(...over.map((u) => u.y)) : Infinity;
+      const y1 = Math.min(cap, y0 + (height ?? (over.length ? Infinity : 60)));
+      if (y1 - y0 < Math.min(5, height ?? 5)) continue; // no slivers squeezed under a low window
+
+      b.box(group, localRect(f, x0, x1, 0, 0.6), y0, y1, paint, { area: 'backsplash', edges: false });
+    }
+  }
+}
+
+/** LED strips (#25) under the front edge of each wall cabinet, lighting the countertop below. */
+function addLedStrips(b: Builder, group: THREE.Object3D, f: Frame, run: WallRun) {
+  for (const u of run.items.filter((i) => i.category === 'upper_cabinet')) {
+    const strip = localRect(f, u.x + 2, u.x + u.width - 2, u.depth - 4, u.depth - 2.5);
+    b.roundedBox(group, strip, u.y - 0.4, u.y, b.finish('led'), 0.2);
+    const light = new THREE.RectAreaLight(0xfff1d6, 6, u.width - 4, 3);
+    const c = toPlan(f, u.x + u.width / 2, u.depth - 3.2);
+    light.position.set(c.x, u.y - 0.5, c.y);
+    // Facing down, its width runs along the wall: "up" is the wall's normal, so local X follows the wall (R31).
+    light.up.set(f.n.x, 0, f.n.y);
+    light.lookAt(c.x, 0, c.y);
+    group.add(light);
+  }
+}
+
+/** Pendant lamps (#25) over an island's countertop: a cord from the ceiling, a shade, and a warm light. */
+function addPendants(b: Builder, root: THREE.Object3D, isl: WallRun, top: number, ceiling: number) {
+  const r = islandRect(isl);
+  const along = r.w >= r.h;
+  const length = along ? r.w : r.h;
+  const n = Math.max(1, Math.min(3, Math.round(length / 90)));
+  const shadeY = Math.min(ceiling - 20, top + 75);
+  const shade = b.finish('matteBlack');
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    const p = along ? { x: r.x + r.w * t, y: r.y + r.h / 2 } : { x: r.x + r.w / 2, y: r.y + r.h * t };
+    b.cylinder(root, p, (ceiling + shadeY + 18) / 2, 0.3, ceiling - shadeY - 18, shade, null); // cord
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(4, 14, 18, 32, 1, true), shade);
+    (cone.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    cone.position.set(p.x, shadeY + 9, p.y); // casts no shadow: the overhead sun would drop discs on the top
+    root.add(cone);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 12), b.finish('led'));
+    bulb.position.set(p.x, shadeY + 3, p.y);
+    root.add(bulb);
+    const light = new THREE.PointLight(0xffd6a0, 1200, 400, 2);
+    light.position.set(p.x, shadeY, p.y);
+    root.add(light);
+  }
+}
+
+/** How the model is drawn: the Colours mode is realistic (#25): no outlines and no floor grid. */
+export interface BuildOptions {
+  picked?: PickedPart | null;
+  realistic?: boolean;
+}
+
 export function buildKitchen(
   data: ProjectData,
   selectedId: string | null,
   envMap: THREE.Texture | null = null,
+  { picked = null, realistic = false }: BuildOptions = {},
 ): THREE.Group {
-  const b = new Builder(selectedId, envMap);
+  const b = new Builder(selectedId, envMap, data.colours, picked, !realistic);
   const root = new THREE.Group();
   const { room } = data;
 
   // Floor in the room's outline (plan Y is three Z; the shape is drawn in X / −Y and turned flat).
   const shape = new THREE.Shape(roomOutline(room).map((p) => new THREE.Vector2(p.x, -p.y)));
-  const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), b.mat(C.floor));
+  const floorPaint = areaPaint(data.colours, 'floor');
+  const floorGeom = new THREE.ShapeGeometry(shape);
+  b.texture(floorGeom, floorPaint, new THREE.Vector3(), 'floor'); // planks / tiles at real size (#25)
+  const floor = new THREE.Mesh(floorGeom, b.mat(floorPaint, 1, 'floor'));
+  floor.userData = { area: 'floor' }; // paintable (#24)
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
@@ -1032,7 +1307,7 @@ export function buildKitchen(
   );
   grid.position.set(room.widthCm / 2, 0.05, room.depthCm / 2);
   grid.raycast = () => {};
-  root.add(grid);
+  if (!realistic) root.add(grid);
 
   for (const run of data.walls) {
     if (run.kind === 'wall' && run.removed) continue;
@@ -1046,14 +1321,16 @@ export function buildKitchen(
     const group = new THREE.Group();
     for (const item of run.items) {
       if (isWallMounted(item.category) || isJoint(item) || item.category === 'stool') continue;
-      addItem(b, group, f, run, item, run.countertopThicknessCm);
+      // Floor units and counter appliances stand off the wall with their run (#23).
+      addItem(b, group, itemFrame(f, run, item), run, item, run.countertopThicknessCm, data.handleDefaults);
     }
     // Islands get one countertop over all their sides (below); walls one per run of units.
     if (run.kind !== 'island') {
       const slabs = computeCountertops(run); // same order as countertopRects
       countertopRects(f, run).forEach((r, i) =>
-        b.box(group, r, slabs[i].y, slabs[i].y + slabs[i].thickness, C.counter),
+        b.slab(group, r, slabs[i].y, slabs[i].y + slabs[i].thickness, areaPaint(b.colours, 'countertop'), 'countertop'),
       );
+      if (ledStrips(b.colours)) addLedStrips(b, group, f, run);
     }
     root.add(group);
   }
@@ -1065,9 +1342,18 @@ export function buildKitchen(
     // An island with no cabinets yet shows only its place on the floor, not a floating top (review finding R22).
     const designed = sides.some((r) => r.items.some((i) => layerOf(i.category) === 'floor' && i.depth > 0));
     if (!designed) continue;
-    b.box(root, islandRect(isl), top - t, top, C.counter);
+    const counter = areaPaint(b.colours, 'countertop'); // #24
+    b.slab(root, islandRect(isl), top - t, top, counter, 'countertop');
+    if (pendants(b.colours)) addPendants(b, root, isl, top, room.heightCm);
     for (const p of endProfiles(isl))
-      b.box(root, p.rect, 0, p.kind === 'waterfall' ? top : top - t, p.kind === 'waterfall' ? C.counter : C.front);
+      b.box(
+        root,
+        p.rect,
+        0,
+        p.kind === 'waterfall' ? top : top - t,
+        p.kind === 'waterfall' ? counter : paintOf(b.colours, 'cabinets'),
+        p.kind === 'waterfall' ? { area: 'countertop' } : {},
+      );
     for (const run of sides)
       for (const st of run.items.filter((i) => i.category === 'stool'))
         addStool(b, root, stoolPoint(data, run, st), st, run);
@@ -1084,5 +1370,10 @@ export function disposeTree(obj: THREE.Object3D) {
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => materials.add(m));
     }
   });
-  materials.forEach((m) => m.dispose());
+  materials.forEach((m) => {
+    // Per-model textures (lattice) go with the model; shared material looks (#25) stay cached.
+    const map = (m as THREE.MeshStandardMaterial).map;
+    if (map && !map.userData.shared) map.dispose();
+    m.dispose();
+  });
 }

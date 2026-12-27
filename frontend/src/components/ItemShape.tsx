@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
-import type { KitchenItem, TallZoneConfig } from '../types';
-import { boxHeight, fmt, fridgeDoors, layerOf, toScreenY } from '../lib/geometry';
+import type { HandleDefaults, HandlePosition, KitchenItem, TallZoneConfig } from '../types';
+import { handleAt } from '../lib/handles';
+import { latticeSlats } from '../lib/lattice';
+import { boxHeight, fmt, fridgeDoors, isVegStorage, layerOf, toScreenY, ventDrawers } from '../lib/geometry';
+import { zoneHeights } from '../lib/tower';
 import { t } from '../lib/i18n';
 
 export const INK = '#1e293b';
@@ -26,6 +29,8 @@ export interface ShapeContext {
   wallHeightCm: number;
   scale: number;
   countertopCm: number;
+  /** The project's door handle positions (#18). */
+  handleDefaults?: HandleDefaults;
 }
 
 /** Bounding box (px) of everything drawn for the item, used for hit-testing and highlight outlines. */
@@ -97,7 +102,32 @@ const Display = ({ cx, cy, w, h }: { cx: number; cy: number; w: number; h: numbe
   <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={1.5} fill="#1e293b" stroke={INK} strokeWidth={0.75} />
 );
 
-function Door({ b, hinge, handleAt }: { b: Box; hinge: 'left' | 'right'; handleAt: 'top' | 'bottom' | 'middle' }) {
+/** A lift-up flap (#19): hinged at the top, so its opening marks meet there; a horizontal handle along the bottom. */
+function Flap({ b }: { b: Box }) {
+  const cx = b.x + b.w / 2;
+  const len = Math.min(b.w * 0.4, 30);
+  const hy = b.y + b.h - 6;
+  return (
+    <g>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} {...LINE} />
+      <polyline points={`${b.x},${b.y + b.h} ${cx},${b.y} ${b.x + b.w},${b.y + b.h}`} {...SWING} />
+      <line x1={cx - len / 2} y1={hy} x2={cx + len / 2} y2={hy} stroke={INK} strokeWidth={2} />
+    </g>
+  );
+}
+
+function Door({
+  b,
+  hinge,
+  handleAt,
+  lattice,
+}: {
+  b: Box;
+  hinge: 'left' | 'right';
+  handleAt: HandlePosition;
+  /** A lattice door (#21): the drawing scale; the panel replaces the opening marks. */
+  lattice?: number;
+}) {
   const hx = hinge === 'left' ? b.x + b.w - 5 : b.x + 5;
   const hy =
     handleAt === 'top' ? b.y + 6 : handleAt === 'bottom' ? b.y + b.h - 6 - Math.min(16, b.h * 0.25) : b.y + b.h / 2 - 8;
@@ -107,13 +137,56 @@ function Door({ b, hinge, handleAt }: { b: Box; hinge: 'left' | 'right'; handleA
   return (
     <g>
       <rect x={b.x} y={b.y} width={b.w} height={b.h} {...LINE} />
-      <polyline points={`${openX},${b.y} ${apexX},${b.y + b.h / 2} ${openX},${b.y + b.h}`} {...SWING} />
+      {lattice ? (
+        <Lattice b={b} scale={lattice} />
+      ) : (
+        <polyline points={`${openX},${b.y} ${apexX},${b.y + b.h / 2} ${openX},${b.y + b.h}`} {...SWING} />
+      )}
       <line x1={hx} y1={hy} x2={hx} y2={hy + len} stroke={INK} strokeWidth={2} />
     </g>
   );
 }
 
-function Drawers({ b, pcts, scale }: { b: Box; pcts: number[]; scale: number }) {
+/** The lattice panel's rails (cm): sides and bottom, and the top rail that carries the handle. */
+const LATTICE_RAIL_CM = 5;
+
+/** The lattice opening inside a front `b` (px): a solid frame with a wider top rail for the handle (#21). */
+function latticeOpening(b: Box, scale: number): Box {
+  const rail = Math.min(LATTICE_RAIL_CM * scale, b.w * 0.15);
+  const topRail = Math.min(Math.max(7 * scale, b.h * 0.24), b.h * 0.4);
+  return { x: b.x + rail, y: b.y + topRail, w: b.w - 2 * rail, h: b.h - topRail - Math.min(rail, b.h * 0.15) };
+}
+
+/**
+ * Vegetable storage (#21): a ventilated lattice (diamond trellis) panel set into a front, like a cane or wooden
+ * lattice drawer: crossing diagonal slats every 3 cm, clipped to the opening.
+ */
+function Lattice({ b, scale }: { b: Box; scale: number }) {
+  const o = latticeOpening(b, scale);
+  if (o.w < 6 || o.h < 6) return null;
+  return (
+    <g data-lattice>
+      <rect x={o.x} y={o.y} width={o.w} height={o.h} fill="#e2e8f0" />
+      {latticeSlats(o, 3 * scale).map(([x1, y1, x2, y2], k) => (
+        <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#64748b" strokeWidth={1.1} />
+      ))}
+      <rect x={o.x} y={o.y} width={o.w} height={o.h} fill="none" stroke={INK} strokeWidth={1} />
+    </g>
+  );
+}
+
+function Drawers({
+  b,
+  pcts,
+  scale,
+  vents = [],
+}: {
+  b: Box;
+  pcts: number[];
+  scale: number;
+  /** Ventilated drawers (#21), 0 = top. */
+  vents?: number[];
+}) {
   const total = pcts.reduce((s, p) => s + p, 0) || 1;
   let y = b.y;
   return (
@@ -122,7 +195,9 @@ function Drawers({ b, pcts, scale }: { b: Box; pcts: number[]; scale: number }) 
         const h = (p / total) * b.h;
         const face = { x: b.x, y, w: b.w, h };
         y += h;
-        const pullY = face.y + Math.min(face.h / 2, 8);
+        const pullY = vents.includes(i)
+          ? (face.y + latticeOpening(face, scale).y) / 2
+          : face.y + Math.min(face.h / 2, 8);
         const pullW = Math.min(face.w * 0.35, 30);
         return (
           <g key={i}>
@@ -133,6 +208,8 @@ function Drawers({ b, pcts, scale }: { b: Box; pcts: number[]; scale: number }) 
               height={face.h - (i ? REVEAL / 2 : 0) - (i < pcts.length - 1 ? REVEAL / 2 : 0)}
               {...LINE}
             />
+            {/* A vegetable drawer (#21): a lattice panel under the handle, no size label. */}
+            {vents.includes(i) && <Lattice b={face} scale={scale} />}
             <line
               x1={face.x + face.w / 2 - pullW / 2}
               y1={pullY}
@@ -141,7 +218,7 @@ function Drawers({ b, pcts, scale }: { b: Box; pcts: number[]; scale: number }) 
               stroke={INK}
               strokeWidth={2}
             />
-            {face.h > 18 && (
+            {!vents.includes(i) && face.h > 18 && (
               <Txt x={face.x + face.w / 2} y={face.y + face.h / 2 + (face.h > 26 ? 4 : 2)} size={face.h > 24 ? 9 : 7.5}>
                 {fmt(face.h / scale)} cm
               </Txt>
@@ -187,7 +264,17 @@ function Shelves({ b, count, hidden }: { b: Box; count: number; hidden: boolean 
   );
 }
 
-function CabinetFronts({ item, b, scale, upper }: { item: KitchenItem; b: Box; scale: number; upper: boolean }) {
+function CabinetFronts({
+  item,
+  b,
+  scale,
+  handles,
+}: {
+  item: KitchenItem;
+  b: Box;
+  scale: number;
+  handles?: HandleDefaults;
+}) {
   const shelves = item.shelfCount ?? 0;
   if (item.frontType === 'open') {
     return (
@@ -200,23 +287,27 @@ function CabinetFronts({ item, b, scale, upper }: { item: KitchenItem; b: Box; s
   if (item.frontType === 'drawers') {
     const pcts =
       item.drawerSplitPcts.length === item.drawerCount ? item.drawerSplitPcts : Array(item.drawerCount).fill(1);
-    return <Drawers b={b} pcts={pcts} scale={scale} />;
+    return <Drawers b={b} pcts={pcts} scale={scale} vents={ventDrawers(item)} />;
   }
-  const handleAt = upper ? 'bottom' : 'top';
+  const handle = handleAt(item, handles);
+  // A vegetable cupboard (#21): its doors get lattice panels.
+  const veg = isVegStorage(item);
   if (item.doorCount === 2) {
     const half = (b.w - REVEAL) / 2;
+    const left = { ...b, w: half };
+    const right = { ...b, x: b.x + half + REVEAL, w: half };
     return (
       <g>
-        <Door b={{ ...b, w: half }} hinge="left" handleAt={handleAt} />
-        <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt={handleAt} />
-        <Shelves b={b} count={shelves} hidden />
+        <Door b={left} hinge="left" handleAt={handle} lattice={veg ? scale : undefined} />
+        <Door b={right} hinge="right" handleAt={handle} lattice={veg ? scale : undefined} />
+        {!veg && <Shelves b={b} count={shelves} hidden />}
       </g>
     );
   }
   return (
     <g>
-      <Door b={b} hinge="left" handleAt={handleAt} />
-      <Shelves b={b} count={shelves} hidden />
+      <Door b={b} hinge={item.doorHinge ?? 'left'} handleAt={handle} lattice={veg ? scale : undefined} />
+      {!veg && <Shelves b={b} count={shelves} hidden />}
     </g>
   );
 }
@@ -361,11 +452,47 @@ function CounterAppliance({ b, coffee }: { b: Box; coffee: boolean }) {
   );
 }
 
-function TallZone({ zone, b, scale, hinge }: { zone: TallZoneConfig; b: Box; scale: number; hinge: 'left' | 'right' }) {
+function TallZone({
+  zone,
+  b,
+  scale,
+  hinge,
+  handle,
+}: {
+  zone: TallZoneConfig;
+  b: Box;
+  scale: number;
+  hinge: 'left' | 'right';
+  handle: HandlePosition;
+}) {
   const cx = b.x + b.w / 2;
   switch (zone.type) {
-    case 'door':
-      return <Door b={b} hinge={hinge} handleAt="middle" />;
+    case 'door': {
+      const shelves = <Shelves b={b} count={zone.shelfCount ?? 0} hidden />;
+      if (zone.flap)
+        return (
+          <g>
+            <Flap b={b} />
+            {shelves}
+          </g>
+        );
+      if (zone.doorCount === 2) {
+        const half = (b.w - REVEAL) / 2;
+        return (
+          <g>
+            <Door b={{ ...b, w: half }} hinge="left" handleAt={handle} />
+            <Door b={{ ...b, x: b.x + half + REVEAL, w: half }} hinge="right" handleAt={handle} />
+            {shelves}
+          </g>
+        );
+      }
+      return (
+        <g>
+          <Door b={b} hinge={hinge} handleAt={handle} />
+          {shelves}
+        </g>
+      );
+    }
     case 'drawers':
       return <Drawers b={b} pcts={Array(Math.max(1, zone.drawerCount ?? 3)).fill(1)} scale={scale} />;
     case 'oven': {
@@ -424,11 +551,8 @@ function TallZone({ zone, b, scale, hinge }: { zone: TallZoneConfig; b: Box; sca
     case 'open':
       return (
         <g>
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#f8fafc" stroke={THIN} strokeWidth={1} />
-          <line x1={b.x} y1={b.y + b.h / 2} x2={b.x + b.w} y2={b.y + b.h / 2} {...HIDDEN} />
-          <Txt x={cx} y={b.y + b.h / 4} size={8}>
-            OPEN
-          </Txt>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#e2e8f0" stroke={THIN} strokeWidth={1} />
+          <Shelves b={b} count={zone.shelfCount ?? 0} hidden={false} />
         </g>
       );
   }
@@ -447,24 +571,34 @@ export function ItemShape({ item, ctx }: { item: KitchenItem; ctx: ShapeContext 
         <g>
           <rect x={outer.x} y={outer.y} width={outer.w} height={outer.h - plinth} {...OUTLINE} />
           <Plinth x={outer.x} w={outer.w} bottom={outer.y + outer.h} h={plinth} />
-          <CabinetFronts item={item} b={fronts} scale={S} upper={item.category === 'upper_cabinet'} />
+          <CabinetFronts item={item} b={fronts} scale={S} handles={ctx.handleDefaults} />
         </g>
       );
     }
     case 'tall_cabinet': {
       const { outer, fronts, plinth } = frontsBox(item, ctx);
       const zones = item.tallZones ?? [];
-      const total = zones.reduce((s, z) => s + z.heightPct, 0) || 1;
+      const heights = zoneHeights(item);
+      const box = heights.reduce((s, h) => s + h, 0) || 1;
       let bottom = fronts.y + fronts.h;
       return (
         <g>
           <rect x={outer.x} y={outer.y} width={outer.w} height={outer.h - plinth} {...OUTLINE} />
           <Plinth x={outer.x} w={outer.w} bottom={outer.y + outer.h} h={plinth} />
-          {zones.map((z) => {
-            const h = (z.heightPct / total) * fronts.h;
+          {zones.map((z, k) => {
+            const h = (heights[k] / box) * fronts.h;
             bottom -= h;
             const b = { x: fronts.x, y: bottom + REVEAL / 2, w: fronts.w, h: h - REVEAL };
-            return <TallZone key={z.id} zone={z} b={b} scale={S} hinge={item.doorHinge ?? 'left'} />;
+            return (
+              <TallZone
+                key={z.id}
+                zone={z}
+                b={b}
+                scale={S}
+                hinge={item.doorHinge ?? 'left'}
+                handle={handleAt(item, ctx.handleDefaults)}
+              />
+            );
           })}
         </g>
       );

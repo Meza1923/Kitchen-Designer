@@ -1,7 +1,7 @@
 /** Rule system types and the helpers rules share (naming, corners, opening reach, hinge edges, thresholds). */
 import type { KitchenItem, ProjectData, WallRun } from '../../types';
 import { CATEGORY_LABELS } from '../defaults';
-import { fmt, fridgeDoors, layerOf } from '../geometry';
+import { backOffset, carriesCountertop, fmt, fridgeDoors, layerOf } from '../geometry';
 import { runEnds, WALL_THICKNESS_CM, type Rect } from '../plan';
 import { runName, t } from '../i18n';
 
@@ -138,10 +138,61 @@ export function corners(data: ProjectData): Corner[] {
 }
 
 /** The neighbour's floor units standing in the corner (touching its corner end). */
+/** A unit of the wall around a corner, as it shows on this wall's elevation: its side, in the corner. */
+export interface CornerGhost {
+  /** Along this run (cm). */
+  x0: number;
+  x1: number;
+  /** Heights (cm). */
+  y0: number;
+  y1: number;
+  /** The countertop on it, when it has one. */
+  countertop?: { y0: number; y1: number };
+  /** The wall it belongs to, and what it is. */
+  wall: string;
+  item: KitchenItem;
+}
+
+/**
+ * Units standing in the corners of run `run` on the neighbouring walls (bug, 2026-11-22: a corner unit showed only on
+ * its own wall). Seen from this wall, a unit around the corner takes up its depth along this wall, from the corner.
+ */
+export function cornerGhosts(data: ProjectData, run: WallRun): CornerGhost[] {
+  return corners(data)
+    .filter((c) => c.run.id === run.id)
+    .flatMap((c) =>
+      c.neighbour.items
+        .filter(
+          (i) =>
+            i.depth > 0 &&
+            i.category !== 'partition_joint' &&
+            (layerOf(i.category) === 'floor' || layerOf(i.category) === 'upper') &&
+            neighbourDist(c, i) < 1,
+        )
+        .map((i): CornerGhost => {
+          // A neighbour standing off its wall (#23) starts that far from the corner along this run.
+          const b = backOffset(c.neighbour, i);
+          const [x0, x1] = c.end === 'start' ? [c.pos + b, c.pos + b + i.depth] : [c.pos - b - i.depth, c.pos - b];
+          return {
+            x0: Math.max(0, x0),
+            x1: Math.min(run.widthCm, x1),
+            y0: i.y,
+            y1: i.y + i.height,
+            ...(carriesCountertop(i) && {
+              countertop: { y0: i.y + i.height, y1: i.y + i.height + c.neighbour.countertopThicknessCm },
+            }),
+            wall: c.neighbour.name,
+            item: i,
+          };
+        }),
+    );
+}
+
 export const cornerUnits = (c: Corner) => floorUnits(c.neighbour).filter((i) => neighbourDist(c, i) < 1);
 
 /** How far the neighbour's corner units reach out of the corner along this run; 0 when the corner is free. */
-export const cornerDepth = (c: Corner) => Math.max(0, ...cornerUnits(c).map((i) => i.depth));
+export const cornerDepth = (c: Corner) =>
+  Math.max(0, ...cornerUnits(c).map((i) => backOffset(c.neighbour, i) + i.depth));
 
 /** Fronts that pull straight out (drawers, oven doors). */
 export const isPullOut = (i: KitchenItem) =>
@@ -163,7 +214,10 @@ export function hingeEdges(i: KitchenItem): End[] {
       ...(doors.some((d) => d.hinge === 'right' && d.fx1 === 1) ? (['end'] as const) : []),
     ];
   }
-  if (i.category === 'tall_cabinet' && (i.tallZones ?? []).some((z) => z.type === 'door')) {
+  if (
+    i.category === 'tall_cabinet' &&
+    (i.tallZones ?? []).some((z) => z.type === 'door' && !z.flap && z.doorCount !== 2)
+  ) {
     return [(i.doorHinge ?? 'left') === 'left' ? 'start' : 'end'];
   }
   return [];
@@ -179,7 +233,15 @@ export function openReach(i: KitchenItem): number {
       return Math.max(
         0,
         ...(i.tallZones ?? []).map((z) =>
-          z.type === 'door' ? i.width : z.type === 'drawers' ? drawer : z.type === 'oven' ? 50 : 0,
+          z.type === 'door'
+            ? z.flap
+              ? Math.min(z.heightCm, 40) // a lift-up flap swings up and out by about its height
+              : i.width / (z.doorCount ?? 1)
+            : z.type === 'drawers'
+              ? drawer
+              : z.type === 'oven'
+                ? 50
+                : 0,
         ),
       );
     case 'fridge':

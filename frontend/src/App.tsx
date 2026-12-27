@@ -12,6 +12,8 @@ import {
   Grid2x2,
   Image,
   Loader2,
+  Paintbrush,
+  PencilRuler,
   Printer,
   RectangleHorizontal,
   Redo2,
@@ -19,7 +21,7 @@ import {
   Ruler,
   Undo2,
 } from 'lucide-react';
-import type { ElementCategory, IslandFace, KitchenItem, ProjectData, Room, WallRun } from './types';
+import type { ElementCategory, HandlePosition, IslandFace, KitchenItem, ProjectData, Room, WallRun } from './types';
 import { CATEGORY_LABELS, createIsland, createItem, createProjectData, uid } from './lib/defaults';
 import {
   clampX,
@@ -36,12 +38,15 @@ import { api } from './lib/api';
 import { migrateProjectData } from './lib/migrate';
 import { islandOf, islandDrawing, roomChangeWarnings, STOOL_SEAT_CM, syncIslandSides, syncRoom } from './lib/plan';
 import { addPartition, deletePartition, setPartition } from './lib/partition';
+import { fitTower } from './lib/tower';
 import { applyIslandLayout, ensureIslandSide } from './lib/island';
 import { IslandPanel } from './components/IslandPanel';
 import { presetOutline, type ShapePreset } from './lib/outline';
 import { reshapeRoom, resizeWall, addNiche, NICHE_DEFAULT } from './lib/roomShape';
 import { exportJson, exportPng, importJson, printPdf, scheduleRows } from './lib/export';
-import { applyAllFixes, checkProject, type Violation } from './lib/rules';
+import { symmetryIssues } from './lib/symmetry';
+import { HANDLE_KIND_LABELS, HANDLE_LABELS, setHandleDefault, type HandleKind } from './lib/handles';
+import { applyAllFixes, changedItem, cornerGhosts, projectProblems, violationKey, type Violation } from './lib/rules';
 import { ProblemsList } from './components/ProblemsList';
 import { Canvas } from './components/Canvas';
 import { PlanCanvas } from './components/PlanCanvas';
@@ -50,6 +55,8 @@ import { Palette, type Group } from './components/Palette';
 import { WallBar } from './components/WallBar';
 import { LoadModal } from './components/LoadModal';
 import { FrontsPanel } from './components/FrontsPanel';
+import { ColoursPanel, type ColourTarget } from './components/ColoursPanel';
+import { isPaintable, withColours } from './lib/colours';
 import { runName, setLang, t, useLang } from './lib/i18n';
 
 // three.js is only downloaded when the 3D view is first opened.
@@ -101,14 +108,24 @@ function WallOverview({
   onSelectProblem,
   onFix,
   onFixAll,
+  silenced,
+  onSilence,
+  symmetry,
+  onFixSymmetry,
 }: {
   wall: WallRun;
   violations: Violation[];
+  /** Symmetry findings (#20) and repairing all of them. */
+  symmetry: Violation[];
+  onFixSymmetry: () => void;
   onSelect: (id: string) => void;
   onSelectProblem: (runId: string, itemId: string) => void;
   onFix: (v: Violation) => void;
   onFixAll: () => void;
+  silenced: Violation[];
+  onSilence: (v: Violation, on: boolean) => void;
 }) {
+  const [tab, setTab] = useState<'rules' | 'symmetry'>('rules');
   const rows = scheduleRows(wall);
   const sorted = wall.items.filter((i) => !isJoint(i)).sort((a, b) => a.x - b.x || a.y - b.y);
   return (
@@ -116,7 +133,50 @@ function WallOverview({
       <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-700">
         {t('{run} · Schedule', { run: runName(wall.name) })}
       </h3>
-      <ProblemsList violations={violations} onSelect={onSelectProblem} onFix={onFix} onFixAll={onFixAll} />
+      {/* Design-rule problems and symmetry findings (#20) in two tabs. */}
+      <div className="mb-2 flex gap-1 border-b border-slate-200" role="tablist">
+        {(
+          [
+            ['rules', t('Problems'), violations.length],
+            ['symmetry', t('Symmetry'), symmetry.length],
+          ] as const
+        ).map(([id, label, n]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-2 py-1 text-xs font-semibold ${
+              tab === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+            <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] text-slate-600">{n}</span>
+          </button>
+        ))}
+      </div>
+      {tab === 'rules' ? (
+        <ProblemsList
+          violations={violations}
+          onSelect={onSelectProblem}
+          onFix={onFix}
+          onFixAll={onFixAll}
+          silenced={silenced}
+          onSilence={(v) => onSilence(v, true)}
+          onUnsilence={(v) => onSilence(v, false)}
+        />
+      ) : symmetry.length ? (
+        <ProblemsList
+          violations={symmetry}
+          title="Not symmetric"
+          onSelect={onSelectProblem}
+          onFix={onFix}
+          onFixAll={onFixSymmetry}
+          fixAllLabel={t('Fix all')}
+        />
+      ) : (
+        <p className="mb-3 text-xs text-slate-500">{t('Everything lines up: no symmetry problems.')}</p>
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-slate-400">
           {t('No elements yet. Add some from the catalog on the left, then click one to edit it.')}
@@ -158,10 +218,25 @@ export default function App() {
   const lang = useLang(); // re-render everything when the language changes
   const [project, setProject] = useState<ProjectState>(freshProject);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The picked zone of a tall cabinet (#17); it only counts while that cabinet is the selected element.
+  const [pickedZone, setPickedZone] = useState<{ itemId: string; zoneId: string } | null>(null);
+  const zoneId = pickedZone && pickedZone.itemId === selectedId ? pickedZone.zoneId : null;
   const [showLoad, setShowLoad] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [view, setView] = useState<View>('plan');
+  // Colours mode (#24): a large 3D view and the colour panel; Structure is the normal editor.
+  const [mode, setMode] = useState<'structure' | 'colours'>('structure');
+  const [colourTarget, setColourTarget] = useState<ColourTarget>(null);
+  const colours = mode === 'colours';
+  const show3d = colours || view === '3d';
+  const pickedPart = useMemo(
+    () =>
+      colours && colourTarget && 'itemId' in colourTarget && colourTarget.part !== undefined
+        ? { itemId: colourTarget.itemId, part: colourTarget.part }
+        : null,
+    [colours, colourTarget],
+  );
   const importRef = useRef<HTMLInputElement>(null);
 
   const { data } = project;
@@ -172,10 +247,28 @@ export default function App() {
   const selectedRun = selectedId ? data.walls.find((w) => w.items.some((i) => i.id === selectedId)) : undefined;
   const selected = selectedRun?.items.find((i) => i.id === selectedId) ?? null;
   // Messages are written in the current language, so they're rebuilt when it changes.
-  const violations = useMemo(() => {
+  // Silenced warnings (#16) are left out of the drawings and listed apart.
+  const { shown: violations, silenced: silencedViolations } = useMemo(() => {
     void lang;
-    return checkProject(data);
+    return projectProblems(data);
   }, [data, lang]);
+  const symmetry = useMemo(() => {
+    void lang;
+    return symmetryIssues(data);
+  }, [data, lang]);
+  /** Handle position `pos` becomes the default for every cabinet of `kind` (#18): their own choices are cleared. */
+  const applyHandleToAll = (kind: HandleKind, pos: HandlePosition) => {
+    setData((d) => setHandleDefault(d, kind, pos));
+    notify('ok', t('Handles of all {kind}: {pos}.', { kind: t(HANDLE_KIND_LABELS[kind]), pos: t(HANDLE_LABELS[pos]) }));
+  };
+
+  const silenceProblem = (v: Violation, on: boolean) => {
+    const key = violationKey(v);
+    setData((d) => {
+      const rest = (d.silenced ?? []).filter((k) => k !== key);
+      return { ...d, silenced: on ? [...rest, key] : rest.length ? rest : undefined };
+    });
+  };
 
   const notify = (kind: 'ok' | 'error', text: string) => {
     setToast({ kind, text });
@@ -238,7 +331,7 @@ export default function App() {
           ...d,
           walls: d.walls.map((w) =>
             w.items.some((i) => i.id === id)
-              ? normalizeWall({ ...w, items: w.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) })
+              ? normalizeWall({ ...w, items: w.items.map((i) => (i.id === id ? fitTower({ ...i, ...patch }) : i)) })
               : w,
           ),
         }),
@@ -331,10 +424,19 @@ export default function App() {
     return x;
   };
 
+  /** One fix (#22): select what it added or changed, on its own wall, and say what was done. */
   const applyFix = (v: Violation) => {
-    const result = v.fix!.apply(data);
-    if (typeof result === 'string') notify('error', t("Can't add the filler: {reason}.", { reason: t(result) }));
-    else setData(() => result);
+    const fix = v.fix!;
+    const result = fix.apply(data);
+    if (typeof result === 'string') {
+      notify('error', t('Couldn\'t apply "{fix}": {reason}.', { fix: fix.label, reason: t(result) }));
+      return;
+    }
+    const picked = changedItem(data, result);
+    const onIsland = picked && result.walls.find((w) => w.id === picked.runId)?.kind === 'island';
+    setData(() => (picked && !onIsland ? { ...result, activeWallId: picked.runId } : result));
+    if (picked) setSelectedId(picked.itemId);
+    notify('ok', t('Done: {fix}.', { fix: fix.label }));
   };
 
   const applyFixes = () => {
@@ -350,6 +452,18 @@ export default function App() {
         }),
       );
     else notify('ok', applied ? t('Added {n} filler(s).', { n: applied }) : t('No fillers needed.'));
+  };
+
+  /** Repair every symmetry finding (#20), re-checking after each repair. */
+  const applySymmetryFixes = () => {
+    const { data: next, applied, failed } = applyAllFixes(data, symmetryIssues);
+    if (applied) setData(() => next);
+    if (failed.length)
+      notify(
+        'error',
+        t("Fixed {n}; {m} couldn't be fixed: {list}", { n: applied, m: failed.length, list: failed.join(' ') }),
+      );
+    else notify('ok', t('Fixed {n} symmetry problem(s).', { n: applied }));
   };
 
   const selectInPlan = (runId: string, itemId: string | null) => {
@@ -453,7 +567,7 @@ export default function App() {
         else undo();
         return;
       }
-      if (!selected || view === '3d') return; // the 3D view only edits fronts
+      if (!selected || show3d) return; // the 3D view only edits fronts (and colours, #24)
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         deleteItem(selected.id);
@@ -473,7 +587,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, selectedRun, wall, view, deleteItem, updateItem, undo, redo]);
+  }, [selected, selectedRun, wall, show3d, deleteItem, updateItem, undo, redo]);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -547,6 +661,29 @@ export default function App() {
             {lang === 'he' ? 'English' : 'עברית'}
           </button>
         </div>
+        {/* Structure / Colours (#24) */}
+        <div className="flex rounded border border-slate-600 p-0.5" role="tablist" aria-label={t('Mode')}>
+          {(
+            [
+              ['structure', 'Structure', PencilRuler],
+              ['colours', 'Colours', Paintbrush],
+            ] as const
+          ).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={mode === id}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium ${mode === id ? 'bg-sky-500 text-white' : 'text-slate-200 hover:bg-slate-700'}`}
+              onClick={() => {
+                setMode(id);
+                setColourTarget(null);
+                setSelectedId(null);
+              }}
+            >
+              <Icon size={13} /> {t(label)}
+            </button>
+          ))}
+        </div>
         <input
           className="w-56 rounded border border-slate-600 bg-slate-700 px-2 py-1 text-sm text-white focus:border-sky-400 focus:outline-none"
           value={project.name}
@@ -590,8 +727,7 @@ export default function App() {
             <FolderOpen size={14} /> {t('Load Project')}
           </button>
           <button className="btn btn-primary" disabled={busy === 'save' || !project.name.trim()} onClick={save}>
-            {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}{' '}
-            {t('Save to DB')}
+            {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />} {t('Save')}
           </button>
           <span className="mx-1 h-5 w-px bg-slate-600" />
           <button className="btn" onClick={() => exportJson(project.name, data)}>
@@ -625,7 +761,7 @@ export default function App() {
       </header>
 
       {/* The 3D view only edits cabinet fronts, so the wall/room settings and the catalog are hidden there. */}
-      {view !== '3d' && (
+      {!show3d && (
         <WallBar
           data={data}
           onActivate={(id) => {
@@ -704,9 +840,11 @@ export default function App() {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {view !== '3d' && <Palette onAdd={addItem} extra={[CHAIRS]} />}
+        {!show3d && <Palette onAdd={addItem} extra={[CHAIRS]} />}
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <div className="absolute left-3 top-3 z-10 flex rounded border border-slate-300 bg-white p-0.5 shadow-sm">
+          <div
+            className={`absolute left-3 top-3 z-10 flex rounded border border-slate-300 bg-white p-0.5 shadow-sm ${colours ? 'hidden' : ''}`}
+          >
             {VIEWS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -717,27 +855,64 @@ export default function App() {
               </button>
             ))}
           </div>
-          {view === '3d' && (
-            <Suspense
-              fallback={
-                <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                  {t('Loading 3D view…')}
-                </div>
-              }
-            >
-              <Scene3D
-                data={data}
-                selectedId={selectedId}
-                onPick={(runId, itemId) => {
-                  const item = data.walls.find((w) => w.id === runId)?.items.find((i) => i.id === itemId);
-                  if (runId && item && (item.category === 'base_cabinet' || item.category === 'upper_cabinet'))
-                    selectInPlan(runId, item.id);
-                  else setSelectedId(null);
-                }}
-              />
-            </Suspense>
+          {show3d && (
+            <div className="min-h-0 flex-1">
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    {t('Loading 3D view…')}
+                  </div>
+                }
+              >
+                <Scene3D
+                  data={data}
+                  selectedId={selectedId}
+                  picked={pickedPart}
+                  realistic={colours}
+                  hint={
+                    colours
+                      ? t(
+                          'drag to orbit · right-drag to pan · scroll to zoom · click a front, the countertop, the floor or a wall to paint it',
+                        )
+                      : undefined
+                  }
+                  onPick={(runId, itemId, extra) => {
+                    const item = data.walls.find((w) => w.id === runId)?.items.find((i) => i.id === itemId);
+                    if (colours) {
+                      // Colours mode (#24): pick a cabinet (and the front clicked), the countertop or the floor.
+                      if (runId && item && isPaintable(item)) {
+                        setSelectedId(item.id);
+                        setColourTarget({ runId, itemId: item.id, part: extra?.part });
+                      } else {
+                        setSelectedId(null);
+                        setColourTarget(extra?.area ? { area: extra.area } : null);
+                      }
+                      return;
+                    }
+                    if (runId && item && (item.category === 'base_cabinet' || item.category === 'upper_cabinet'))
+                      selectInPlan(runId, item.id);
+                    else setSelectedId(null);
+                  }}
+                />
+              </Suspense>
+            </div>
           )}
-          {(view === 'plan' || view === 'split') && (
+          {colours && (
+            // Colours mode (#24): the colour dock along the bottom, one tab and panel per thing to paint.
+            <ColoursPanel
+              data={data}
+              target={colourTarget}
+              onTarget={(next) => {
+                setColourTarget(next);
+                setSelectedId(next && 'itemId' in next ? next.itemId : null);
+              }}
+              onColours={(patch) =>
+                setData((d) => withColours(d, patch), { key: `colours:${Object.keys(patch).join(',')}` })
+              }
+              onItem={updateItem}
+            />
+          )}
+          {!colours && (view === 'plan' || view === 'split') && (
             <div className={view === 'split' ? 'min-h-0 flex-1 border-b border-slate-300' : 'min-h-0 flex-1'}>
               <PlanCanvas
                 data={data}
@@ -759,73 +934,97 @@ export default function App() {
               />
             </div>
           )}
-          {(view === 'elevation' || view === 'split') && (
+          {!colours && (view === 'elevation' || view === 'split') && (
             <div className="min-h-0 flex-1">
               <Canvas
                 wall={wall}
                 {...islandDrawing(data, wall)}
+                ghosts={cornerGhosts(data, wall)}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
                 onMoveItem={(id, pos) => updateItem(id, pos)}
                 violations={violations}
+                zoneId={zoneId}
+                onZone={(itemId, id) => setPickedZone(id ? { itemId, zoneId: id } : null)}
+                onUpdateItem={updateItem}
+                handleDefaults={data.handleDefaults}
               />
             </div>
           )}
         </main>
-        <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-300 bg-white">
-          {view === '3d' ? (
-            <FrontsPanel
-              item={
-                selected && (selected.category === 'base_cabinet' || selected.category === 'upper_cabinet')
-                  ? selected
-                  : null
-              }
-              onChange={(patch) => selected && updateItem(selected.id, patch)}
-            />
-          ) : selected ? (
-            <Inspector
-              key={selected.id}
-              wall={selectedRun ?? wall}
-              walls={data.walls}
-              room={data.room}
-              item={selected}
-              onChange={(patch) => updateItem(selected.id, patch)}
-              onMoveToWall={(target) => moveItemToWall(selected.id, target)}
-              onDuplicate={() => duplicateItem(selected)}
-              onDelete={() => deleteItem(selected.id)}
-              problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
-              onFix={applyFix}
-            />
-          ) : (
-            <>
-              {activeIsland && (
-                <IslandPanel
-                  data={data}
-                  island={activeIsland}
-                  face={activeFace}
-                  onFace={workOnIslandSide}
-                  onUpdateIsland={(patch) =>
-                    updateWall(
-                      activeIsland.id,
-                      (w) => ({ ...w, ...patch }),
-                      `run:${activeIsland.id}:${Object.keys(patch).join(',')}`,
-                    )
-                  }
-                  onLayout={(layout) => setData((d) => applyIslandLayout(d, activeIsland.id, layout))}
-                  onAddChair={addChair}
-                />
-              )}
-              <WallOverview
-                wall={wall}
-                violations={violations}
-                onSelect={setSelectedId}
-                onSelectProblem={selectInPlan}
-                onFix={applyFix}
-                onFixAll={applyFixes}
+        {!colours && (
+          <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-300 bg-white">
+            {view === '3d' ? (
+              <FrontsPanel
+                item={
+                  selected && (selected.category === 'base_cabinet' || selected.category === 'upper_cabinet')
+                    ? selected
+                    : null
+                }
+                onChange={(patch) => selected && updateItem(selected.id, patch)}
               />
-            </>
-          )}
-        </aside>
+            ) : selected ? (
+              <Inspector
+                key={selected.id}
+                wall={selectedRun ?? wall}
+                walls={data.walls}
+                room={data.room}
+                item={selected}
+                onChange={(patch) => updateItem(selected.id, patch)}
+                onMoveToWall={(target) => moveItemToWall(selected.id, target)}
+                onDuplicate={() => duplicateItem(selected)}
+                onDelete={() => deleteItem(selected.id)}
+                problems={violations.filter((v) => v.items.some((r) => r.itemId === selected.id))}
+                onSilence={(v) => silenceProblem(v, true)}
+                onFix={applyFix}
+                zoneId={zoneId}
+                onZone={(id) => setPickedZone({ itemId: selected.id, zoneId: id })}
+                handleDefaults={data.handleDefaults}
+                onHandleDefault={applyHandleToAll}
+                onUpdateWall={(patch) => {
+                  const target = selectedRun ?? wall;
+                  updateWall(
+                    target.id,
+                    (w) => ({ ...w, ...patch }),
+                    `run:${target.id}:${Object.keys(patch).join(',')}`,
+                  );
+                }}
+              />
+            ) : (
+              <>
+                {activeIsland && (
+                  <IslandPanel
+                    data={data}
+                    island={activeIsland}
+                    face={activeFace}
+                    onFace={workOnIslandSide}
+                    onUpdateIsland={(patch) =>
+                      updateWall(
+                        activeIsland.id,
+                        (w) => ({ ...w, ...patch }),
+                        `run:${activeIsland.id}:${Object.keys(patch).join(',')}`,
+                      )
+                    }
+                    onLayout={(layout) => setData((d) => applyIslandLayout(d, activeIsland.id, layout))}
+                    onAddChair={addChair}
+                  />
+                )}
+                <WallOverview
+                  wall={wall}
+                  violations={violations}
+                  onSelect={setSelectedId}
+                  onSelectProblem={selectInPlan}
+                  onFix={applyFix}
+                  onFixAll={applyFixes}
+                  silenced={silencedViolations}
+                  onSilence={silenceProblem}
+                  symmetry={symmetry}
+                  onFixSymmetry={applySymmetryFixes}
+                />
+              </>
+            )}
+          </aside>
+        )}
       </div>
 
       {showLoad && (

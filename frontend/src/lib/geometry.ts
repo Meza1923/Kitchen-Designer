@@ -5,6 +5,8 @@ export type Layer = 'floor' | 'upper' | 'counter' | 'electrical' | 'seat';
 
 export const SNAP_DISTANCE_CM = 3;
 export const GAP_WARNING_CM = 10;
+/** A fridge needs at least this much free on each side (air, and room for its doors to open). */
+export const FRIDGE_GAP_CM = 5;
 /** Gaps narrower than this are treated as flush (gap = 0). */
 export const FLUSH_EPS_CM = 0.1;
 
@@ -53,6 +55,37 @@ export const layerOf = (c: ElementCategory): Layer =>
 
 export const isElectrical = (c: ElementCategory) => ELECTRICAL.includes(c);
 
+/**
+ * Distance from the wall (#23): floor units and counter appliances stand `wallOffsetCm` away from their wall, so a
+ * fridge (which stays against the wall) lines up with the cabinet fronts. Walls only; islands and partitions: 0.
+ */
+export const wallOffset = (run: WallRun) => (run.kind === 'wall' ? Math.max(0, run.wallOffsetCm ?? 0) : 0);
+export const standsOff = (i: KitchenItem) =>
+  i.category !== 'fridge' &&
+  i.category !== 'partition_joint' &&
+  (layerOf(i.category) === 'floor' || layerOf(i.category) === 'counter');
+/** How far an item's back stands from the wall line of its run (cm). */
+export const backOffset = (run: WallRun, i: KitchenItem) => (standsOff(i) ? wallOffset(run) : 0);
+
+const FRONT_UNITS: ElementCategory[] = [
+  'base_cabinet',
+  'tall_cabinet',
+  'under_counter_oven',
+  'dishwasher',
+  'trash_cabinet',
+  'washing_machine',
+];
+/** Where a run's cabinet fronts are, from the wall (cm): offset plus the deepest cabinet; null when it has none. */
+export function cabinetFront(run: WallRun): number | null {
+  const units = run.items.filter((i) => FRONT_UNITS.includes(i.category) && i.depth > 0);
+  return units.length ? wallOffset(run) + Math.max(...units.map((i) => i.depth)) : null;
+}
+/** How far a fridge's front stands out past its run's cabinet fronts (cm; negative = sits back); null without any. */
+export function fridgeFrontDiff(run: WallRun, fridge: KitchenItem): number | null {
+  const front = cabinetFront(run);
+  return front === null ? null : round1(backOffset(run, fridge) + fridge.depth - front);
+}
+
 export const isCounterBearing = (c: ElementCategory) => COUNTER_BEARING.includes(c);
 /**
  * A filler only carries the countertop when it touches a base unit that does and isn't taller than it, so a filler
@@ -96,6 +129,16 @@ export const isWallOnly = (c: ElementCategory) => isWallMounted(c) || c === 'she
  * cabinets can't stand there and snap / gap / placement treat it like any neighbour. Never selected or listed.
  */
 export const isJoint = (i: KitchenItem) => i.category === 'partition_joint';
+
+/** The ventilated drawers (0 = top) of a base cabinet with drawers (#21), within its drawer count. */
+export const ventDrawers = (i: KitchenItem) =>
+  i.category === 'base_cabinet' && i.frontType === 'drawers'
+    ? (i.ventDrawers ?? []).filter((k) => k >= 0 && k < i.drawerCount)
+    : [];
+
+/** Vegetable storage (#21): a ventilated base cupboard, or a base cabinet with ventilated drawers. */
+export const isVegStorage = (i: KitchenItem) =>
+  i.category === 'base_cabinet' && (i.frontType === 'doors' ? !!i.ventilated : ventDrawers(i).length > 0);
 
 /** Building elements that split a run into separate stretches: partition joints and columns standing on the floor. */
 export const isRunDivider = (i: KitchenItem) => isJoint(i) || (i.category === 'column' && i.y < 1 && i.depth > 0);
@@ -228,7 +271,10 @@ export function computeGaps(wall: WallRun, layer: 'floor' | 'upper'): Gap[] {
     if (width < FLUSH_EPS_CM) return;
     if (!neighbours.some((n) => layerOf(n.category) === layer)) return;
     const [y0, y1] = gapVertical(neighbours);
-    gaps.push({ layer, x0, x1, width, y0, y1, warning: width < GAP_WARNING_CM });
+    // Beside a fridge a small gap is on purpose (air, doors): only under FRIDGE_GAP_CM is it a problem, and the
+    // fridge rule reports that (owner, 2026-11-22).
+    const fridge = neighbours.some((n) => n.category === 'fridge');
+    gaps.push({ layer, x0, x1, width, y0, y1, warning: width < (fridge ? 0 : GAP_WARNING_CM) });
   };
   if (layer === 'upper') {
     // Upper items sit at different heights (a shelf below a wall cabinet), so each one is measured only against

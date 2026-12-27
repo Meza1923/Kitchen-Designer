@@ -61,7 +61,7 @@ describe('R4 opposing aisle deadlock', () => {
     expect(found(data, 'R4')).toEqual([]);
   });
 
-  it('flags fronts that collide and an aisle under 105 cm', () => {
+  it('flags an aisle under 100 cm as an error (owner, 2026-11-22), and 100 cm or more is fine', () => {
     const data = project({}, (walls) => {
       const island = {
         ...createIsland(room, walls),
@@ -76,11 +76,8 @@ describe('R4 opposing aisle deadlock', () => {
       walls.push(island);
       walls[0].items = [item({ id: 'n1', x: 150, frontType: 'drawers' })];
     });
-    // North fronts at y 60, island (facing north) fronts at y 150: 90 cm aisle, drawers need 2 × 54.
-    expect(found(data, 'R4').map((v) => [v.badge, v.severity])).toEqual([
-      ['FRONTS COLLIDE', 'error'],
-      ['NARROW AISLE', 'warning'],
-    ]);
+    // North fronts at y 60, island (facing north) fronts at y 150: a 90 cm aisle.
+    expect(found(data, 'R4').map((v) => [v.badge, v.severity])).toEqual([['NARROW AISLE', 'error']]);
   });
 });
 

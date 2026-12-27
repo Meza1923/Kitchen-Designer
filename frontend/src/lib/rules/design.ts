@@ -3,14 +3,14 @@
  * Distances are cm; the rule texts give mm.
  */
 import type { KitchenItem, ProjectData, WallRun } from '../../types';
-import { computeCountertops, fmt, isCounterBearing, layerOf, round1 } from '../geometry';
+import { backOffset, computeCountertops, fmt, isCounterBearing, isVegStorage, layerOf, round1 } from '../geometry';
 import {
   doorSwingRect,
   islandFootprint,
   islandOf,
   islandOverhangs,
   isIslandFront,
-  itemPlanRect,
+  runItemRect,
   localRect,
   partitionRects,
   rectIntersection,
@@ -52,7 +52,7 @@ import { SIDE_NAMES } from '../island';
 
 const CORNER_FILLER = 5; // R1
 const HINGE_GAP = [5, 10] as const; // R2
-const AISLE_MIN = 105; // R4
+const AISLE_MIN = 100; // R4 (owner, 2026-11-22: 100 cm or more is fine)
 const WINDOW_CASING = 5; // R5
 const COOKTOP_SIDE = [20, 30] as const; // R6
 const SINK_COOKTOP = [40, 60] as const; // R7
@@ -112,7 +112,8 @@ const R1: Rule = {
           return [
             v(
               'R1',
-              'error',
+              // A dishwasher by the corner can be built; it is a warning only (owner, 2026-11-22).
+              i.category === 'dishwasher' ? 'warning' : 'error',
               'CORNER PULL-OUT',
               t(
                 '{item} opens into the corner {clearance} cm from {name} on {neighbour}: add a filler of at least {CORNER_FILLER} cm so the handles clear.',
@@ -192,7 +193,7 @@ const R4: Rule = {
   check: ({ data }) => {
     const placed: Placed[] = liveRuns(data).flatMap((run) => {
       const f = wallFrame(data.room, run);
-      return floorUnits(run).map((item) => ({ run, f, item, rect: itemPlanRect(f, item) }));
+      return floorUnits(run).map((item) => ({ run, f, item, rect: runItemRect(f, run, item) }));
     });
     const outline = roomOutline(data.room);
     const partitions = partitionRects(data);
@@ -219,26 +220,6 @@ const R4: Rule = {
         const area = n.x !== 0 ? { x: lo, y: o0, w: gap, h: o1 - o0 } : { x: o0, y: lo, w: o1 - o0, h: gap };
         // Runs facing each other across a wall (the notch of a U, the tip of an L, a partition) share no aisle.
         if (!rectInOutline(outline, area) || partitions.some(({ rect }) => rectsOverlap(area, rect))) continue;
-        const reach = openReach(p.item) + openReach(q.item);
-        if (reach > gap) {
-          out.push(
-            v(
-              'R4',
-              'error',
-              'FRONTS COLLIDE',
-              t('Open fronts of {item} and {item2} collide: they need {reach} cm, the aisle is {gap} cm.', {
-                item: at(p.run, p.item),
-                item2: at(q.run, q.item),
-                reach: fmt(reach),
-                gap: fmt(gap),
-              }),
-              {
-                items: [ref(p.run, p.item), ref(q.run, q.item)],
-                planArea: area,
-              },
-            ),
-          );
-        }
         const key = `${p.run.id}|${q.run.id}`;
         if (gap < AISLE_MIN && gap < (narrowest.get(key)?.gap ?? Infinity)) narrowest.set(key, { gap, p, q, area });
       }
@@ -247,9 +228,9 @@ const R4: Rule = {
       out.push(
         v(
           'R4',
-          'warning',
+          'error',
           'NARROW AISLE',
-          t('The aisle between {run} and {run2} is {gap} cm; at least {AISLE_MIN} cm is needed to work and pass.', {
+          t('The aisle between {run} and {run2} is {gap} cm; leave at least {AISLE_MIN} cm to work and pass.', {
             run: runName(p.run.name),
             run2: runName(q.run.name),
             gap: fmt(gap),
@@ -307,7 +288,8 @@ const R5: Rule = {
           for (const i of floorUnits(other)) {
             const reach = openReach(i);
             if (!reach) continue;
-            const sweep = localRect(of, i.x, right(i), i.depth, i.depth + reach);
+            const front = backOffset(other, i) + i.depth; // fronts of a run standing off the wall (#23)
+            const sweep = localRect(of, i.x, right(i), front, front + reach);
             if (!rectsOverlap(swing, sweep)) continue;
             out.push(
               v(
@@ -475,13 +457,14 @@ const R3: Rule = {
         // Units around the corner whose fronts face into the space the open door takes (depth d … d + door).
         const blocked = floorUnits(c.neighbour).filter((y) => {
           const d = neighbourDist(c, y);
-          return d < dw.depth + DW_DOOR && d + y.width > dw.depth && openReach(y) > clearance;
+          const front = backOffset(c.run, dw) + dw.depth; // (#23)
+          return d < front + DW_DOOR && d + y.width > front && openReach(y) > clearance;
         });
         if (!blocked.length) return [];
         return [
           v(
             'R3',
-            'error',
+            'warning', // can be built (owner, 2026-11-22)
             'DISHWASHER CORNER',
             t(
               'The open door of {item} (about {DW_DOOR} cm) blocks {name} on {neighbour}: move the dishwasher at least {DW_DOOR} cm from the corner.',
@@ -906,7 +889,7 @@ const R17: Rule = {
       liveRuns(data).flatMap((run) => {
         const f = wallFrame(data.room, run);
         return ofCategory(run, cat).map((item) => {
-          const r = itemPlanRect(f, item);
+          const r = runItemRect(f, run, item);
           return { run, item, p: { x: r.x + r.w / 2, y: r.y + r.h / 2 } };
         });
       });
@@ -1012,7 +995,8 @@ const R18: Rule = {
           // The neighbour's first unit starts right at this unit's front: its front is (partly) blind.
           const blocker = floorUnits(c.neighbour).find((y) => {
             const d = neighbourDist(c, y);
-            return d >= x.depth - 1 && d < x.depth + 10;
+            const front = backOffset(c.run, x) + x.depth; // (#23)
+            return d >= front - 1 && d < front + 10;
           });
           if (!blocker) return [];
           return [
@@ -1033,7 +1017,37 @@ const R18: Rule = {
     ),
 };
 
+/** Heat and steam make stored onions and potatoes sprout and rot (#21). */
+const HEAT_SOURCES = (i: KitchenItem) =>
+  i.category === 'under_counter_oven' || i.category === 'dishwasher' || hasOvenZone(i);
+
+const R20: Rule = {
+  id: 'R20',
+  title: 'Vegetable storage next to heat',
+  check: perRun((run) =>
+    run.items.filter(isVegStorage).flatMap((veg) => {
+      const beside = run.items.filter((h) => h.id !== veg.id && HEAT_SOURCES(h) && Math.abs(edgeGap(veg, h)) < 0.5);
+      const above = ofCategory(run, 'stove').filter((s) => edgeGap(veg, s) < -0.5);
+      const heat = [...beside, ...above];
+      if (!heat.length) return [];
+      return [
+        v(
+          'R20',
+          'warning',
+          'VEG STORAGE BY HEAT',
+          t(
+            'The vegetable storage {item} is next to {heat}: heat and steam make onions and potatoes sprout and rot. Keep it away from the oven, dishwasher and cooktop.',
+            { item: at(run, veg), heat: heat.map(itemName).join(', ') },
+          ),
+          { items: [ref(run, veg), ...heat.map((h) => ref(run, h))] },
+        ),
+      ];
+    }),
+  ),
+};
+
 export const DESIGN_RULES: Rule[] = [
+  R20,
   R1,
   R2,
   R3,

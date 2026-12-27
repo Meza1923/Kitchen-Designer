@@ -33,11 +33,64 @@ export type TallZoneType = 'door' | 'drawers' | 'oven' | 'microwave' | 'coffee' 
 /** Side-by-side: 2 doors next to each other · French door: 2 on top, 2 below · Top/bottom: fridge above, freezer below. */
 export type FridgeType = 'side_by_side' | 'french_door' | 'top_bottom';
 
+export type HandlePosition = 'top' | 'middle' | 'bottom';
+
+/** A flat colour (#24): hex "#rrggbb", matte (missing) or gloss. */
+export interface Paint {
+  hex: string;
+  finish?: 'matte' | 'gloss';
+  /** A material look drawn over the colour (#25); missing means a plain colour. */
+  texture?: TextureKind;
+}
+
+/** Material looks (#25), generated in code: fronts wood; countertop marble / quartz / concrete / wood; floor planks /
+ * tiles / concrete; backsplash tiles / marble. */
+export type TextureKind = 'wood' | 'marble' | 'quartz' | 'concrete' | 'planks' | 'tiles';
+export type HandleFinish = 'chrome' | 'steel' | 'black' | 'brass';
+
+/** The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults (lib/colours.ts). */
+export interface ProjectColours {
+  countertop?: Paint;
+  floor?: Paint;
+  /** All the cabinets (fronts and sides); any cabinet or single front can have its own colour. */
+  cabinets?: Paint;
+  /** #25: the room's walls. */
+  walls?: Paint;
+  /** #25: a backsplash on the wall between the countertop and the wall cabinets; missing means none. */
+  backsplash?: Paint;
+  /** #25: true = the backsplash has its own colour (`backsplash`); missing = the countertop's colour and material. */
+  backsplashOwn?: boolean;
+  /** #25: backsplash height above the countertop (cm), never past the wall cabinets; missing = up to them. */
+  backsplashHeightCm?: number;
+  /** #25: handle finish (missing: brushed steel). */
+  handles?: HandleFinish;
+  /** #25: door style of every cabinet front (missing: flat). */
+  doorStyle?: 'flat' | 'shaker';
+  /** #25: LED strips under the wall cabinets (missing: on). */
+  ledStrips?: boolean;
+  /** #25: pendant lights over each island (missing: on). */
+  pendants?: boolean;
+}
+
+/** Project-wide door handle positions per cabinet kind (#18); missing means base top, wall bottom, tower middle. */
+export interface HandleDefaults {
+  base?: HandlePosition;
+  upper?: HandlePosition;
+  tall?: HandlePosition;
+}
+
 export interface TallZoneConfig {
   id: string;
   type: TallZoneType;
-  heightPct: number; // Sum of zones must equal 100%
+  /** Height in cm (#17). A tower's zones add up to its box; appliances keep a real size, the others share the rest. */
+  heightCm: number;
+  /** Before #17: share of the box in %. Converted to `heightCm` on load. */
+  heightPct?: number;
   drawerCount?: number; // Used if type === 'drawers'
+  doorCount?: 1 | 2; // Door zones; missing means 1
+  shelfCount?: number; // Door and open zones (0–5); missing means none
+  /** Door zones (#19): one lift-up flap hinged at the top instead of hinged doors. */
+  flap?: boolean;
 }
 
 export interface KitchenItem {
@@ -85,12 +138,25 @@ export interface KitchenItem {
   fridgeType?: FridgeType;
 
   // For 'door': hinge side as seen from inside the room, and swing direction.
-  // doorHinge also sets the hinge of a tall cabinet's door zones, and of a top/bottom (single-door) fridge.
+  // doorHinge also sets the hinge of a tall cabinet's door zones, of a top/bottom (single-door) fridge,
+  // and of a one-door base or wall cabinet (#22). Missing means left.
   doorHinge?: 'left' | 'right';
   doorSwing?: 'in' | 'out';
 
   // For 'socket': outlets on the plate
   socketCount?: 1 | 2 | 3 | 4;
+
+  /** Cabinet doors (#18): where the handle sits; missing means the project's default for this kind of cabinet. */
+  handlePosition?: HandlePosition;
+
+  /** Vegetable storage (#21), base cabinets with doors: a ventilated cupboard with wire baskets. */
+  ventilated?: boolean;
+  /** Vegetable storage (#21), base cabinets with drawers: the ventilated drawers (0 = the top one). */
+  ventDrawers?: number[];
+  /** Colours (#24): the whole cabinet (fronts and sides), overriding its kind's default. */
+  frontColour?: Paint;
+  /** Colours (#24): single doors / drawers by their index in `frontPanels`, overriding the cabinet's colour. */
+  partColours?: Record<string, Paint>;
 }
 
 /** A side of an island (#14), or a face of a partition ('a' / 'b'). */
@@ -110,6 +176,9 @@ export interface WallRun {
   widthCm: number; // run length; for walls derived from the room
   heightCm: number; // ceiling height, synced from the room
   countertopThicknessCm: number; // Default 3
+  // Walls only (#23): floor units and counter appliances stand this far from the wall (cm), the countertop reaches
+  // back to the wall, and fridges, wall cabinets and sockets stay on it. Missing means 0.
+  wallOffsetCm?: number;
   items: KitchenItem[];
 
   // Islands (#15): side A holds the countertop — top-left in plan (cm), length (widthCm), depth and rotation.
@@ -150,6 +219,12 @@ export interface ProjectData {
   room: Room;
   walls: WallRun[];
   activeWallId: string;
+  /** Warnings the user silenced (#16): their `violationKey`s. Errors can't be silenced. */
+  silenced?: string[];
+  /** Door handle positions per cabinet kind (#18). */
+  handleDefaults?: HandleDefaults;
+  /** The kitchen's colours (#24). */
+  colours?: ProjectColours;
 }
 
 export interface ProjectSummary {

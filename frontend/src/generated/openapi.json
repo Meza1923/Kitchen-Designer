@@ -14,6 +14,61 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandleDefaults": {
+        "description": "Where door handles sit by default (#18); missing means base top, wall bottom, tower middle.",
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "tall": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tall"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          }
+        },
+        "title": "HandleDefaults",
+        "type": "object"
+      },
       "KitchenItem": {
         "properties": {
           "burnerCount": {
@@ -172,6 +227,16 @@
             ],
             "title": "Fridgetype"
           },
+          "frontColour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frontType": {
             "default": "doors",
             "enum": [
@@ -181,6 +246,22 @@
             ],
             "title": "Fronttype",
             "type": "string"
+          },
+          "handlePosition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "top",
+                  "middle",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handleposition"
           },
           "hasFaucet": {
             "anyOf": [
@@ -227,6 +308,20 @@
               }
             ],
             "title": "Nocountertop"
+          },
+          "partColours": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/Paint"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partcolours"
           },
           "shelfCount": {
             "anyOf": [
@@ -307,6 +402,31 @@
             "title": "Toekickheight",
             "type": "number"
           },
+          "ventDrawers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventdrawers"
+          },
+          "ventilated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ventilated"
+          },
           "width": {
             "title": "Width",
             "type": "number"
@@ -331,6 +451,55 @@
         "title": "KitchenItem",
         "type": "object"
       },
+      "Paint": {
+        "description": "A flat colour (#24): hex \"#rrggbb\", matte (default) or gloss.",
+        "properties": {
+          "finish": {
+            "anyOf": [
+              {
+                "enum": [
+                  "matte",
+                  "gloss"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "hex": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Hex",
+            "type": "string"
+          },
+          "texture": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wood",
+                  "marble",
+                  "quartz",
+                  "concrete",
+                  "planks",
+                  "tiles"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texture"
+          }
+        },
+        "required": [
+          "hex"
+        ],
+        "title": "Paint",
+        "type": "object"
+      },
       "PlanPoint": {
         "properties": {
           "x": {
@@ -347,6 +516,141 @@
           "y"
         ],
         "title": "PlanPoint",
+        "type": "object"
+      },
+      "ProjectColours": {
+        "description": "The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.",
+        "properties": {
+          "backsplash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "backsplashHeightCm": {
+            "anyOf": [
+              {
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backsplashheightcm"
+          },
+          "backsplashOwn": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backsplashown"
+          },
+          "cabinets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countertop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doorStyle": {
+            "anyOf": [
+              {
+                "enum": [
+                  "flat",
+                  "shaker"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doorstyle"
+          },
+          "floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handles": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chrome",
+                  "steel",
+                  "black",
+                  "brass"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handles"
+          },
+          "ledStrips": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledstrips"
+          },
+          "pendants": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendants"
+          },
+          "walls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProjectColours",
         "type": "object"
       },
       "ProjectCreate": {
@@ -378,6 +682,26 @@
             "title": "Activewallid",
             "type": "string"
           },
+          "colours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectColours"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handleDefaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandleDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "room": {
             "anyOf": [
               {
@@ -387,6 +711,20 @@
                 "type": "null"
               }
             ]
+          },
+          "silenced": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silenced"
           },
           "walls": {
             "items": {
@@ -409,6 +747,26 @@
             "title": "Activewallid",
             "type": "string"
           },
+          "colours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectColours"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "handleDefaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandleDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "room": {
             "anyOf": [
               {
@@ -418,6 +776,20 @@
                 "type": "null"
               }
             ]
+          },
+          "silenced": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silenced"
           },
           "walls": {
             "items": {
@@ -561,6 +933,21 @@
       },
       "TallZoneConfig": {
         "properties": {
+          "doorCount": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doorcount"
+          },
           "drawerCount": {
             "anyOf": [
               {
@@ -572,13 +959,55 @@
             ],
             "title": "Drawercount"
           },
+          "flap": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flap"
+          },
+          "heightCm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heightcm"
+          },
           "heightPct": {
-            "title": "Heightpct",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heightpct"
           },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "shelfCount": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shelfcount"
           },
           "type": {
             "enum": [
@@ -595,8 +1024,7 @@
         },
         "required": [
           "id",
-          "type",
-          "heightPct"
+          "type"
         ],
         "title": "TallZoneConfig",
         "type": "object"
@@ -843,6 +1271,19 @@
             ],
             "title": "Side"
           },
+          "wallOffsetCm": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walloffsetcm"
+          },
           "widthCm": {
             "default": 400,
             "title": "Widthcm",
@@ -1064,6 +1505,19 @@
               }
             ],
             "title": "Side"
+          },
+          "wallOffsetCm": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walloffsetcm"
           },
           "widthCm": {
             "default": 400,

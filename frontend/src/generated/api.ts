@@ -67,6 +67,18 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HandleDefaults
+         * @description Where door handles sit by default (#18); missing means base top, wall bottom, tower middle.
+         */
+        HandleDefaults: {
+            /** Base */
+            base?: ("top" | "middle" | "bottom") | null;
+            /** Tall */
+            tall?: ("top" | "middle" | "bottom") | null;
+            /** Upper */
+            upper?: ("top" | "middle" | "bottom") | null;
+        };
         /** KitchenItem */
         KitchenItem: {
             /** Burnercount */
@@ -101,12 +113,15 @@ export interface components {
             drawerSplitPcts?: number[];
             /** Fridgetype */
             fridgeType?: ("side_by_side" | "french_door" | "top_bottom") | null;
+            frontColour?: components["schemas"]["Paint"] | null;
             /**
              * Fronttype
              * @default doors
              * @enum {string}
              */
             frontType: "doors" | "drawers" | "open";
+            /** Handleposition */
+            handlePosition?: ("top" | "middle" | "bottom") | null;
             /** Hasfaucet */
             hasFaucet?: boolean | null;
             /**
@@ -122,6 +137,10 @@ export interface components {
             label?: string | null;
             /** Nocountertop */
             noCountertop?: boolean | null;
+            /** Partcolours */
+            partColours?: {
+                [key: string]: components["schemas"]["Paint"];
+            } | null;
             /** Shelfcount */
             shelfCount?: number | null;
             /** Sinkbowls */
@@ -137,6 +156,10 @@ export interface components {
              * @default 10
              */
             toeKickHeight: number;
+            /** Ventdrawers */
+            ventDrawers?: number[] | null;
+            /** Ventilated */
+            ventilated?: boolean | null;
             /** Width */
             width: number;
             /** X */
@@ -144,12 +167,47 @@ export interface components {
             /** Y */
             y: number;
         };
+        /**
+         * Paint
+         * @description A flat colour (#24): hex "#rrggbb", matte (default) or gloss.
+         */
+        Paint: {
+            /** Finish */
+            finish?: ("matte" | "gloss") | null;
+            /** Hex */
+            hex: string;
+            /** Texture */
+            texture?: ("wood" | "marble" | "quartz" | "concrete" | "planks" | "tiles") | null;
+        };
         /** PlanPoint */
         PlanPoint: {
             /** X */
             x: number;
             /** Y */
             y: number;
+        };
+        /**
+         * ProjectColours
+         * @description The kitchen's colours (#24), shown in 3D; missing ones use the built-in defaults.
+         */
+        ProjectColours: {
+            backsplash?: components["schemas"]["Paint"] | null;
+            /** Backsplashheightcm */
+            backsplashHeightCm?: number | null;
+            /** Backsplashown */
+            backsplashOwn?: boolean | null;
+            cabinets?: components["schemas"]["Paint"] | null;
+            countertop?: components["schemas"]["Paint"] | null;
+            /** Doorstyle */
+            doorStyle?: ("flat" | "shaker") | null;
+            floor?: components["schemas"]["Paint"] | null;
+            /** Handles */
+            handles?: ("chrome" | "steel" | "black" | "brass") | null;
+            /** Ledstrips */
+            ledStrips?: boolean | null;
+            /** Pendants */
+            pendants?: boolean | null;
+            walls?: components["schemas"]["Paint"] | null;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -164,7 +222,11 @@ export interface components {
         "ProjectData-Input": {
             /** Activewallid */
             activeWallId: string;
+            colours?: components["schemas"]["ProjectColours"] | null;
+            handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
+            /** Silenced */
+            silenced?: string[] | null;
             /** Walls */
             walls: components["schemas"]["WallRun-Input"][];
         };
@@ -172,7 +234,11 @@ export interface components {
         "ProjectData-Output": {
             /** Activewallid */
             activeWallId: string;
+            colours?: components["schemas"]["ProjectColours"] | null;
+            handleDefaults?: components["schemas"]["HandleDefaults"] | null;
             room?: components["schemas"]["Room"] | null;
+            /** Silenced */
+            silenced?: string[] | null;
             /** Walls */
             walls: components["schemas"]["WallRun-Output"][];
         };
@@ -240,12 +306,20 @@ export interface components {
         };
         /** TallZoneConfig */
         TallZoneConfig: {
+            /** Doorcount */
+            doorCount?: (1 | 2) | null;
             /** Drawercount */
             drawerCount?: number | null;
+            /** Flap */
+            flap?: boolean | null;
+            /** Heightcm */
+            heightCm?: number | null;
             /** Heightpct */
-            heightPct: number;
+            heightPct?: number | null;
             /** Id */
             id: string;
+            /** Shelfcount */
+            shelfCount?: number | null;
             /**
              * Type
              * @enum {string}
@@ -311,6 +385,8 @@ export interface components {
             segment?: number | null;
             /** Side */
             side?: ("north" | "east" | "south" | "west") | null;
+            /** Walloffsetcm */
+            wallOffsetCm?: number | null;
             /**
              * Widthcm
              * @default 400
@@ -367,6 +443,8 @@ export interface components {
             segment?: number | null;
             /** Side */
             side?: ("north" | "east" | "south" | "west") | null;
+            /** Walloffsetcm */
+            wallOffsetCm?: number | null;
             /**
              * Widthcm
              * @default 400

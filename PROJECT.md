@@ -69,8 +69,11 @@ export type TallZoneType = 'door' | 'drawers' | 'oven' | 'microwave' | 'coffee' 
 export interface TallZoneConfig {
   id: string;
   type: TallZoneType;
-  heightPct: number; // Sum of zones must equal 100%
+  heightCm: number; // Sum of zones equals the tower's box (height - toeKickHeight)
+  heightPct?: number; // Legacy (pre-#17); converted to heightCm on load
   drawerCount?: number; // Used if type === 'drawers'
+  doorCount?: 1 | 2; // Door zones; missing means 1
+  shelfCount?: number; // Door and open zones (0–5); missing means none
 }
 
 export interface KitchenItem {
@@ -162,7 +165,7 @@ export interface ProjectData {
 Left sidebar palette with buttons to spawn elements onto the active wall:
 1. **Base Cabinet:** `W: 60, H: 87, Y: 0, ToeKick: 10` (Locks to floor `Y=0`).
 2. **Upper Wall Cabinet:** `W: 60, H: 70, Y: 145, ToeKick: 0` (Free vertical `Y` drag).
-3. **Tall Tower Cabinet (Built-in):** `W: 60, H: 215, Y: 0, ToeKick: 10`. Default 3 zones: Bottom Drawers (`40%`), Middle Built-in Oven (`28%`), Top Door (`32%`).
+3. **Tall Tower Cabinet (Built-in):** `W: 60, H: 215, Y: 0, ToeKick: 10` (box `205 cm`). Default 3 zones (in cm, bottom to top): Bottom Drawers (`75 cm`), Middle Built-in Oven (`60 cm`, bottom at `85 cm`), Top Door (`70 cm`).
 4. **Corner Blocker / Dead Space:** `W: 65, H: 87, Y: 0, ToeKick: 10`. Drawn with a diagonal hatch pattern (`///`) and labeled `"CORNER INTERSECTION"` to represent a perpendicular cabinet run from an adjacent wall.
 5. **Fridge:** `W: 90, H: 185, Y: 0`. Drawn with double doors + handle lines + `"FRIDGE"` label.
 6. **Washing Machine:** `W: 60, H: 85, Y: 0`. Drawn with a front circular drum and top control panel.
@@ -307,6 +310,46 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
     - A new island offers **layouts** to start from.
     - The plan shows the **distance** from each side of an island to what faces it (cabinet fronts, or the wall): amber under 105 cm, red under 90 cm.
 
+17. **Warnings** (feature #16, owner, 2026-11-22):
+    - The aisle between an island and the kitchen (and between any facing runs) must be at least **100 cm**; 100 cm or more is fine. Under 100 cm is an error.
+    - A dishwasher by a corner (R1, R3) is a **warning**, not an error.
+    - A fridge needs **5 cm** on each side; gaps of 5–10 cm beside it are fine, under 5 cm is a warning.
+    - Every **warning** can be **silenced** per project (saved with it, can be shown again); errors can't.
+
+18. **Fridge types** (feature #2, owner, 2026-10-27): Three types — side-by-side, French door, and top/bottom; a fridge without a type defaults to side-by-side. Default width is **90 cm** for side-by-side and French door, and **60 cm** for top/bottom.
+
+19. **Appliance drawings & 3D realism** (features #3 & #12, owner, 2026-10-27): The elevation stays a schematic technical drawing with real-world line detail; realistic materials go in the **3D view only**.
+
+20. **Corner fillers & one-click fixes** (feature #4, owner, 2026-10-27): A filler is its own element, separate from the corner blocker. Filler fixes are **one click, never automatic**, so the app never moves cabinets on its own. Sizes: **5 cm** for R1, **10 cm** for R2, and up to **5 cm** in total for R14. On a full wall, the nearest regular cabinet is narrowed by exactly the shortfall (cabinets without a sink or cooktop first; never below **30 cm**; never an appliance or a tower housing one). Narrow gaps under 10 cm aren't auto-filled.
+
+21. **Design rule severities & two-step ranges** (feature #5, owner, 2026-10-27): Two severities — **red** for physical conflicts (R1–R5, R8, R10, R11, R13, R14) and **amber** for good-practice guidelines (R6, R7, R9, R12, R15–R19). Ranges are checked in two steps: below the lower value gets the rule's severity; between the lower and upper value is "tight", one step softer (red becomes amber, and amber appears in the problems list without a frame). Decision 17 later changed R1/R3 for a dishwasher to warnings and set the minimum aisle to 100 cm.
+
+22. **Tall tower cabinet** (feature #17, owner, 2026-11-22): Zones are stored in **cm** (`heightCm`; legacy `heightPct` is converted on load) and always add up to the tower's box (`height - toeKickHeight`). Appliances keep fixed real opening heights: **oven 60 cm** (compact **45 cm**), **microwave 38 or 45 cm**, **coffee machine 45 cm**; flexible zones (doors, drawers, open shelves, min 10 cm) share the rest. Ready-made towers: **Oven + drawers** (default), **Oven + microwave**, **Oven + coffee machine**, **Pantry**. Zones can be picked and resized directly in the elevation drawing.
+
+23. **Handle position** (feature #18, owner, 2026-12-05): cabinet doors have their handle at the **top**, **middle** or **bottom**. Each project has a default per cabinet kind (base, wall, tower; out of the box: base top, wall bottom, tower middle) and each cabinet can override it in the Inspector. Doors only; drawer handles don't move.
+24. **Flap door in the tower** (feature #19, owner, 2026-12-05): any door zone of a tall tower can be a **lift-up flap** (hinged at the top) instead of hinged doors. The ready-made Oven + microwave and Oven + coffee machine towers start with a flap on top.
+
+25. **Symmetry panel** (feature #20, owner, 2026-12-05): a **Symmetry** tab next to the problems list lists uneven widths of units side by side, wall cabinet / tower tops (and wall cabinet bottoms) that almost line up, and hoods, sinks, cooktops and wall cabinets that are slightly off centre, each with a repair button and "Fix all". Only differences from 0.5 to 5 cm count; nothing is marked on the drawings.
+
+26. **Vegetable storage** (feature #21, owner, 2026-12-05): a base cabinet's door cupboard, or any of its drawers, can have a **ventilated lattice front** for onions, potatoes and other produce that need air: a solid frame with the handle on the top rail and a diamond lattice panel, in the elevation, PDF and 3D. **R20** (warning) flags vegetable storage next to an oven or dishwasher or under the cooktop.
+
+27. **Distance from the wall** (feature #23, owner, 2026-12-16): each wall has a **From wall** distance (default 0, typically 10 cm). Base cabinets, towers, built-in appliances and counter appliances stand that far from the wall and the countertop gets deeper so it still reaches the wall. The **fridge stays against the wall**, so a deep fridge lines up with the cabinet fronts; wall cabinets, hood and sockets stay on the wall. The fridge's Inspector shows whether its front is flush, sticks out or sits back.
+
+28. **Colours** (feature #24, owner, 2026-12-16, Q8–Q11): the kitchen's colours are designed in a **Colours** mode, switched in the header (**Structure / Colours**; Structure is the normal editor).
+    - **3D only:** colours show in the 3D view; the plan, elevation and PDF stay technical drawings (decision 19).
+    - **What can be painted:** the countertop, the floor, and the cabinets. **One colour for all the cabinets** (owner, 2026-12-16: no separate base / wall / tower colours), which any cabinet can override, and any single door or drawer can override again.
+    - **Colours:** flat colours from a kitchen palette or a free colour picker, each matte or gloss. Material textures (wood, marble, concrete) are a later step.
+    - **Colours mode:** a large 3D view; clicking a door, drawer, countertop or the floor picks it, and a colour panel paints it. Colours are saved with the project and undoable. Owner, 2026-12-16 (#25): the colour menu sits **along the bottom of the page** instead of the side, with **larger colour squares**, and **everything has its own panel**: a row of tabs (the picked cabinet, Countertop, Floor, Walls, Backsplash, All cabinets, Style, Lighting), each opening its own panel.
+
+29. **Realistic 3D** (feature #25, owner, 2026-12-16: ideas 1–5, not the photo render): extends decisions 10 and 28.
+    - **Look:** the Colours mode's 3D has no black outlines and no floor grid, and soft contact shadows (ambient occlusion). The Structure 3D view keeps the outlined look (decision 10).
+    - **True colours** (owner, 2026-12-16: the menu colours must match the kitchen): neutral white light and no tone mapping, so a front facing the camera shows its swatch colour. The main light follows the camera (from above and a little to the side), so every wall you look at is lit the same way. Replaces the earlier warm light.
+    - **Light:** LED strips under the wall cabinets and pendant lights over islands, each switchable in the Colours panel.
+    - **Materials** generated in code and tinted with the chosen colour: wood for the cabinets; marble, quartz, concrete or wood for the countertop; wood planks, tiles or concrete for the floor; tiles or marble for the backsplash.
+    - **Backsplash** (owner, 2026-12-16): its **height** can be chosen (10 / 30 / 60 cm, any other height, or up to the wall cabinets), and it takes the **countertop's colour and material** by default, following it when the countertop changes; it can have a colour of its own instead.
+    - **Finishing:** a wall colour, an optional backsplash, flat or shaker doors, handle finishes (brushed steel, chrome, matte black, brass), and countertops with softly rounded edges.
+    - Still 3D only: the plan, elevation and PDF stay technical drawings.
+
 ### Implementation Assumptions (in effect unless changed)
 - `sink`/`stove` form their own "counter layer": they only check overlaps against each other, and snap to each other and to countertop-bearing unit edges.
 - A `washing_machine` gets a countertop only when countertop-bearing units touch it on both sides. Adjacent base units with different heights produce separate countertop slabs.
@@ -327,4 +370,9 @@ Clicking any element on the canvas selects it (highlighting its outline in blue)
 - Hebrew / English (#8): every interface text goes through `t()` with the English as the key; Hebrew lives in `lib/i18n.he.ts`; the language is stored in localStorage; Hebrew sets the page to right-to-left while drawings stay left-to-right. Default run names are translated for display only (2026-11-07).
 - Island designer (#14): R13 treats an overhang over 30 cm on the front or back as supported when both ends have a **Waterfall** profile (a plain end panel stands flush with the cabinets and doesn't reach the overhang). Sides B and the two ends are island runs derived from side A (`face` 'b' / 'left' / 'right'); they are created when something is first added to them and are not shown as separate tabs (2026-11-07).
 - Islands in the plan (#15): the island is its countertop (side A's length × depth). Each side's cabinets stand under it with their fronts 2 cm inside that edge; units of different depths on one side line up at the back. The overhang is computed per edge (the countertop with no cabinets under it); R13 flags over 30 cm (front/back supported by waterfalls at both ends) and warns NO KNEE ROOM for chairs with under 25 cm. Aisles are measured from each countertop edge to the nearest floor unit, island, partition or wall: amber under 105 cm, red under 90 cm. Selecting an island switches the view to Split (2026-11-21).
+- Hinge side of one-door base / wall cabinets (#22): stored in `doorHinge` (missing = left). The corner hinge rule R2 still checks only towers and fridges, so existing base-cabinet layouts don't get new errors (2026-12-16).
+- Distance from the wall (#23): stored as `wallOffsetCm` on wall runs only (0–50 cm; partitions and islands ignore it), applied on Enter / leaving the field. The cabinet fronts used for the fridge comparison are the offset plus the deepest base unit, tower or built-in appliance on that wall (2026-12-16).
+- Colours (#24): stored as `Paint` (`hex` + optional `finish`) in `ProjectData.colours`, `KitchenItem.frontColour` and `partColours` (keys are front indexes in `frontPanels`, so changing a cabinet's fronts can move or drop single-front colours). Cabinets, towers, wall cabinets, wall shelves, fillers, end panels, pull-out trash and an integrated dishwasher all take the colour of all cabinets; a visible dishwasher and a corner blocker aren't painted. Cabinet sides take the cabinet's colour. Painting a whole cabinet clears its single-front colours; a front painted the same as its cabinet stores nothing (2026-12-16).
+- Realistic 3D (#25): stored in `ProjectData.colours`: `walls`, `backsplash` (missing = no backsplash; its paint is used only with `backsplashOwn: true`, otherwise the countertop's colour and material; "Own colour" starts from off-white subway tiles), `backsplashHeightCm` (1–200 cm above the countertop, missing = up to the wall cabinets; always capped by wall cabinets, hood and windows), `handles` (missing = brushed steel), `doorStyle` (missing = flat), `ledStrips` and `pendants` (missing = on), and `Paint.texture`. The backsplash runs from the countertop up to the wall cabinets or hood above it, or 60 cm where there are none; walls runs only, not islands. Shaker fronts need at least 20 × 20 cm (narrower ones stay flat). Pendants: 1–3 lamps along the island (one per ~90 cm), shade 75 cm above the top. The colours (textures, handles, door style, lights) also show in the Structure 3D view, which only keeps its outlines and grid (2026-12-16).
+- 3D drawing on demand (#26): the 3D view draws a frame only when asked (camera moves or glides, edits, selection, resize, look switch, Reset view); it stops once the camera moves < 0.1 cm / turns < ~0.02° per frame. New code that changes the picture must call `invalidate()` (2026-12-16).
 - Arrow keys nudge the selection 1cm (`Shift` = 10cm, ↑/↓ only for upper-layer items); `Esc` deselects.
